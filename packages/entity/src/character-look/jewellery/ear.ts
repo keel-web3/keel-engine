@@ -548,6 +548,30 @@ export class HoopSim {
     if (!ok(this.phi)) this.phi = c;
   }
   setShell(s: EarShell): void { this.shell = s; this.stuck = false; this.limits(); }
+  /** Per-frame upkeep for a live shell that moves a little between frames (breathing, a head turn, a collar). It gives the
+   *  same clear swing interval as limits(), but tracks it instead of re-sweeping it. Each bound is re-validated where it
+   *  stands and moved by at most `maxSteps` 0.03 rad steps, and a swing the shell has moved onto is pushed to the nearest
+   *  clear swing. That costs a handful of margin evaluations per frame. limits() swept up to 100 of them, re-solved the rest
+   *  pose (solveHoop) every time the shell crossed the hoop, and did it every frame the hoop rested against a moving
+   *  collar: 250 ms frames. The full solve stays for cuts (reset) and for when no clear swing is near. */
+  track(s: EarShell, maxSteps = 3): void {
+    this.shell = s;
+    const ok = (phi: number) => this.marginAt(phi) >= -0.0002;
+    if (this.stuck) { this.stuck = false; this.limits(); return; }
+    if (!ok(this.phi)) {
+      let found: number | null = null;
+      for (let k = 1; k <= 12 && found === null; k++) for (const sg of [-1, 1]) { const a = this.phi + sg * k * 0.03; if (a >= -1.5 && a <= 1.5 && ok(a)) { found = a; break; } }
+      if (found === null) { this.limits(); return; }
+      this.phi = this.lo = this.hi = found; this.vel = 0;
+    }
+    let lo = Math.min(this.lo, this.phi), hi = Math.max(this.hi, this.phi);
+    // contract a bound the shell moved onto, then let a freed bound grow back toward its full sweep
+    for (let i = 0; i < maxSteps && lo < this.phi && !ok(lo); i++) lo = Math.min(this.phi, lo + 0.03);
+    if (ok(lo)) for (let i = 0; i < maxSteps && lo > -1.5 && ok(lo - 0.03); i++) lo -= 0.03;
+    for (let i = 0; i < maxSteps && hi > this.phi && !ok(hi); i++) hi = Math.max(this.phi, hi - 0.03);
+    if (ok(hi)) for (let i = 0; i < maxSteps && hi < 1.5 && ok(hi + 0.03); i++) hi += 0.03;
+    this.lo = lo; this.hi = hi;
+  }
   /** gHead: gravity minus the head's acceleration, in head space (m/s^2). */
   step(dt: number, gHead: V3, damping = 0.9): void {
     const f = this.frame, gl: V3 = [dot(gHead, f.x), dot(gHead, f.y), dot(gHead, f.z)], Rc = this.Rc;

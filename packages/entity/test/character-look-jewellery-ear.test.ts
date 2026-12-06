@@ -198,3 +198,22 @@ test("HoopSim.reset puts the hoop back at the recipe's rest whatever came before
   a.reset(shell, [0, -1, 0]);
   assert.equal(a.phi, b.phi); assert.equal(b.vel, 0); assert.equal(a.rest.phi, b.rest.phi);
 });
+
+test("HoopSim.track follows a moving collar to the same clear swing range as a full limits pass, in a few evaluations", () => {
+  const s = spec({ kind: "hoop", size: 0.026, gauge: 0.0014 });
+  const st = resolveSite(ear("L"), "lobe1");
+  const h = solveHoop(s, st.frame, shell);
+  let rise = 0, calls = 0;
+  const moving: EarShell = { skin, outer: (p) => { calls++; return Math.min(skin(p), Math.max(p[1] + 0.145 - rise + 0.35 * Math.max(0, Math.abs(p[0]) - 0.05), Math.abs(p[0]) - 0.205, Math.abs(p[2]) - 0.105)); } };
+  const tracked = new HoopSim(s, st.frame, h, moving), full = new HoopSim(s, st.frame, h, moving);
+  let trackCalls = 0, fullCalls = 0;
+  for (let i = 0; i <= 30; i++) {
+    rise = 0.0005 * i;   // the collar rises 1.5 cm over a second, 0.5 mm a frame
+    calls = 0; tracked.track(moving); trackCalls += calls;
+    calls = 0; full.setShell(moving); fullCalls += calls;
+    tracked.step(1 / 60, [0, -9.8, 0]); full.step(1 / 60, [0, -9.8, 0]);
+    assert.ok(tracked.lo >= full.lo - 0.031 && tracked.hi <= full.hi + 0.031, `frame ${i}: tracked [${tracked.lo}, ${tracked.hi}] vs full [${full.lo}, ${full.hi}]`);
+    assert.ok(Math.abs(tracked.phi - full.phi) < 0.08, `frame ${i}: phi ${tracked.phi} vs ${full.phi}`);
+  }
+  assert.ok(trackCalls * 4 < fullCalls, `track ${trackCalls} shell queries vs limits ${fullCalls}`);
+});
