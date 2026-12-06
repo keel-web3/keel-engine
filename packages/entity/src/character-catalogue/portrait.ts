@@ -84,7 +84,7 @@ export function classifyPrompt(cat: Catalogue, frame: Frame, notes: string, node
 
 /** Core primitives a portrait fits (visible at 128 px or better), grouped by node, with the picked defaults. */
 export function fitTargets(cat: Catalogue, values: ReadonlyMap<string, Value>) {
-  return cat.primitives.filter((p) => p.tier === "core" && p.vis128 !== "none" && p.type.kind !== "json" && p.type.kind !== "present" && (!p.when || values.get(p.when.path) === p.when.eq || p.when.eq === undefined));
+  return cat.primitives.filter((p) => p.tier === "core" && p.status !== "draft" && p.vis128 !== "none" && p.type.kind !== "json" && p.type.kind !== "present" && (!p.when || values.get(p.when.path) === p.when.eq || p.when.eq === undefined));
 }
 export function fitPrompt(cat: Catalogue, values: ReadonlyMap<string, Value>, notes: string): string {
   const lines = [

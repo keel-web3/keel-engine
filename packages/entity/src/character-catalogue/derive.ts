@@ -58,7 +58,7 @@ export function derivePrimitives(o: DeriveOptions): Primitive[] {
       id: path, node: meta.node ?? o.node(path), owner: meta.owner ?? o.owner, type, stage: meta.stage ?? o.stage(path),
       description: meta.description ?? `${o.owner} detail: ${path.slice(o.section.length + 1)}`,
       vis128: vis, tier: meta.tier ?? "detail",
-      ...(meta.scale ? { scale: meta.scale } : {}), ...(meta.default ? { default: meta.default } : {}), ...(when ? { when } : {}), ...(meta.prior ? { prior: meta.prior } : {}),
+      ...(meta.scale ? { scale: meta.scale } : {}), ...(meta.default ? { default: meta.default } : {}), ...(when ? { when } : {}), ...(meta.prior ? { prior: meta.prior } : {}), ...(meta.flag ? { flag: meta.flag } : {}), ...(meta.status ? { status: meta.status } : {}),
     });
   }
   return out;

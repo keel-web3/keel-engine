@@ -87,7 +87,7 @@ export function hairPack(H: Mod, samples = 80): Pack {
   // tucks (SYSTEM.md §9, hair engineer): every option DRAFT (resolvable by a pick, never drawn by a seed) until its look
   // gate >= 7; inside and one-side stay draft until the wardrobe has a real open outer layer (coordinator, 2026-12-05)
   if (recs.some((r) => (r as { style?: { tuck?: unknown } }).style?.tuck !== undefined)) {
-    const CHECK = "SKYWAY driver.ts tuckOptionsOf (Driver.tuckOptions(), a reason per option) until the wardrobe publishes openings";
+    const CHECK = "wardrobe.outer.closure (draft field: the clothing engineer's jacket closure state) and SKYWAY driver.ts tuckOptionsOf (Driver.tuckOptions(), a reason per option) until the wardrobe publishes openings";
     const OPEN = "valid only if the outer layer is open down the front from collar to hem (< 20 % of the front centre line covered)";
     const T: [string, string, string, string, string[]][] = [
       ["over", "none", "hair over the outermost layer", "always valid", ["hair lying over the jacket or top"]],
@@ -96,7 +96,10 @@ export function hairPack(H: Mod, samples = 80): Pack {
       ["side.l", "under:outer@shoulder.l+upper-arm.l", "left side inside the open outer layer, right side over it", OPEN, ["hair inside the jacket on the left only"]],
       ["side.r", "under:outer@shoulder.r+upper-arm.r", "right side inside the open outer layer, left side over it", OPEN, ["hair inside the jacket on the right only"]],
     ];
-    for (const [sl, v, d, rule, feat] of T) R.push(recipe("hair.tuck", sl, O, d, { "hair.style.tuck": v }, { features: feat, status: "draft", valid: { rule, checker: CHECK }, tags: sl === "inside" || sl.startsWith("side") ? ["needs-open-outer"] : ["gating"] }));
+    for (const [sl, v, d, rule, feat] of T) {
+      const open = sl === "inside" || sl.startsWith("side");
+      R.push(recipe("hair.tuck", sl, O, d, { "hair.style.tuck": v }, { features: feat, status: "draft", valid: { rule, checker: CHECK }, tags: open ? ["needs-open-outer"] : ["gating"], ...(open ? { requires: ['prim:wardrobe.outer.closure="open"'] } : {}) }));
+    }
   }
   // hair.drape/front.l, front.r (approved, own look gate): registered when the groom's drape field lands in the record
   return {
