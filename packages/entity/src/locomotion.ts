@@ -112,15 +112,25 @@ function bspline(control: readonly P2[], samples: number): [number, number][] {
   for (let i = 1; i < spans; i++) knots.push(i);
   for (let i = 0; i <= p; i++) knots.push(spans);
   const out: [number, number][] = [];
+  const x = new Float64Array(p + 1), z = new Float64Array(p + 1);
+  let span = p;
   for (let i = 0; i <= samples; i++) {
     const u = Math.min(spans - 1e-9, (i / samples) * spans);
-    let k = p; while (k < n - 1 && knots[k + 1]! <= u) k++;
-    const d = Array.from({ length: p + 1 }, (_, j) => [control[k - p + j]![0], control[k - p + j]![1]]);
-    for (let r = 1; r <= p; r++) for (let j = p; j >= r; j--) {
-      const lo = knots[j + k - p]!, hi = knots[j + 1 + k - r]!, a = (u - lo) / Math.max(1e-12, hi - lo);
-      d[j] = [(1 - a) * d[j - 1]![0] + a * d[j]![0], (1 - a) * d[j - 1]![1] + a * d[j]![1]];
+    // The sample parameter only advances. Reuse the span and the four
+    // interpolation points across the whole route.
+    while (span < n - 1 && knots[span + 1]! <= u) span++;
+    for (let j = 0; j <= p; j++) {
+      const point = control[span - p + j]!;
+      x[j] = point[0];
+      z[j] = point[1];
     }
-    out.push([d[p]![0], d[p]![1]]);
+    for (let r = 1; r <= p; r++) for (let j = p; j >= r; j--) {
+      const lo = knots[j + span - p]!, hi = knots[j + 1 + span - r]!;
+      const a = (u - lo) / Math.max(1e-12, hi - lo);
+      x[j] = (1 - a) * x[j - 1]! + a * x[j]!;
+      z[j] = (1 - a) * z[j - 1]! + a * z[j]!;
+    }
+    out.push([x[p]!, z[p]!]);
   }
   return out;
 }
