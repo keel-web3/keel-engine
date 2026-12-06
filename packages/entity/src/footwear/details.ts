@@ -212,7 +212,7 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder, laces = 
   };
   laceSeg(eyes[0]![0]!, eyes[1]![0]!, 0);
   for (let k = 0; k < N - 1; k++) {
-    laceSeg(eyes[0]![k]!, eyes[1]![k + 1]!, 0.0011);
+    laceSeg(eyes[0]![k]!, eyes[1]![k + 1]!, plat ? 0.0024 : 0.0011);
     laceSeg(eyes[1]![k]!, eyes[0]![k + 1]!, 0);
   }
   // the bow: a knot over the centre above the top pair, two loops lying out to the sides, two tails hanging

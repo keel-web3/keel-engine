@@ -85,7 +85,8 @@ export function designFor(last: Last): Design {
     };
   }
   if (g.program === "sneaker") {
-    const gap = 0.0105 * (L / 0.25);
+    // a platform low-top's throat opens wider: its lace crossings must zigzag side-on, not close into a zip slit
+    const gap = (g.sole >= 0.03 ? 0.0135 : 0.0105) * (L / 0.25);
     const zThroat = zAt(0.69);
     const collarK: [number, number][] = [[0, -0.003], [0.4, -0.009], [1.15, -0.018], [1.7, -0.017], [2.25, -0.009], [3.1416, 0.002]];
     const zTC = zAt(0.815);
