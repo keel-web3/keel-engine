@@ -180,6 +180,16 @@ function sectionPoint(e: WristSection, th: number, o: number): V3 {
   return [e.cx + px + (nx / l) * o, 0, e.cz + pz + (nz / l) * o];
 }
 
+/** Condition a seeded watch on the wearer's wrist: case width within 0.40..0.80 of the wrist's width at the case, lug width within
+ *  0.40..0.64 of the case. The strap is measured against the section it wraps (skin, or the cuff when worn over it), so with
+ *  ease <= 1 its fit lies in 1.01..1.08 by construction. */
+export function conformWatch(spec: WatchSpec, wrist: WristModel): WatchSpec {
+  const width = 2 * wrist.skin(spec.offset + 0.01).a;
+  const diameter = +Math.min(0.8 * width, Math.max(0.4 * width, spec.diameter)).toFixed(4);
+  const lugWidth = +Math.min(0.64 * diameter, Math.max(0.4 * diameter, spec.lugWidth)).toFixed(4);
+  return diameter === spec.diameter && lugWidth === spec.lugWidth ? spec : { ...spec, diameter, lugWidth };
+}
+
 export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
   const L = caseLength(spec);
   // along the forearm: the distal edge `offset` above the crease
@@ -244,7 +254,7 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
   }
   void cmin;
   return {
-    spec, worn, frame, gapAtApex, minBackGap: minGap, strapPath: path, strapLength, innerPerimeter: per + 2 * Math.PI * gap, wristPerimeter: ellipsePerimeter(wrist.skin(sC).a, wrist.skin(sC).b),
+    spec, worn, frame, gapAtApex, minBackGap: minGap, strapPath: path, strapLength, innerPerimeter: per + 2 * Math.PI * gap, wristPerimeter: ellipsePerimeter(e.a, e.b),
     strapClear: { min: cmin, max: cmax }, caseS: [s0, s1], hidden, section: e, pitch,
   };
 }
