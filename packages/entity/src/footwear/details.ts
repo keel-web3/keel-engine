@@ -147,7 +147,7 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder, laces = 
   // --- the tongue: up the centre line from under the vamp past the collar's front, padded, leaning off the shin
   const throat = last.project([0, last.floor + last.bed(d.zThroat) + 0.04, d.zThroat - 0.008]);
   // (under straps the tongue stops just over the collar: no laces to tie over it)
-  const yTop = d.collarY(PI) + (laces ? 0.013 : 0.005);
+  const yTop = d.collarY(PI) + (laces ? (last.g.sole >= 0.03 ? 0.008 : 0.013) : 0.005);
   const cl = traceCurve(last, (p) => p[0], throat, [0, 0.5, -1], 0.002, (q, i) => q[1] > yTop || i > 70, 400);
   const C = resample(cl, Math.max(8, Math.round(28 * mb.res.along)));
   const tl = C.length - 1;
@@ -197,7 +197,8 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder, laces = 
 
   if (!laces) return { tongueOff, eyes };
   // --- the laces: a bar across the throat pair, then criss-cross to the top pair, a bow on the top
-  const LW = 0.0062, LT = 0.0011;
+  // (a platform sneaker's laces: a thicker, rounder lace, so the criss-cross stands off the tongue at the pool's scale)
+  const plat = last.g.sole >= 0.03, LW = plat ? 0.0056 : 0.0062, LT = plat ? 0.0021 : 0.0011;
   const laceSeg = (A: { c: V3; n: V3 }, B: { c: V3; n: V3 }, over: number) => {
     const S = Math.max(mb.res.lod === 2 ? 2 : 4, Math.round(18 * mb.res.along) - (mb.res.lod === 2 ? 2 : 0)), pts: V3[] = [];
     for (let k = 0; k <= S; k++) pts.push(lerp3(A.c, B.c, k / S));
@@ -227,7 +228,8 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder, laces = 
   if (mb.res.bow) for (const sg of [1, -1]) {
     // loop: out to the side and back, a flattened ellipse in the shoe's surface, draped
     const lp: V3[] = [];
-    const R1 = 0.019, R2 = 0.0085, tilt = sg > 0 ? -0.35 : -0.5;
+    // (a platform sneaker's bow: smaller loops lying on the vamp; the film's 19 mm loops read as an empty ring at the pool's scale)
+    const R1 = plat ? 0.012 : 0.019, R2 = plat ? 0.0055 : 0.0085, tilt = sg > 0 ? -0.35 : -0.5;
     for (let k = 0; k <= 24; k++) {
       const a = 2 * PI * k / 24;
       const lx = sg * R1 * (1 - dcos(a)), ly = R2 * dsin(a) + tilt * Math.abs(lx);
