@@ -318,6 +318,22 @@ function rotCS(v: V3, k: V3, c: number, s: number, out: V3): V3 {
 export interface PlacedField { readonly field: ShoeField; pose: ShoePose }
 
 const _q: V3 = [0, 0, 0], _g = new Float64Array(3), _gv: V3 = [0, 0, 0];
+/** Signed distance from a solve-space point to the placed surfaces, value only (no gradient, no normal): the same number
+ *  placedDistance returns, for a check that pushes only when it must. */
+export function placedValue(pf: PlacedField, p: V3): number {
+  pf.pose.inv(p, _q);
+  const f = pf.field, c = f.cell, nx = f.dims[0], ny = f.dims[1], nz = f.dims[2];
+  const x = (_q[0] - f.origin[0]) / c, y = (_q[1] - f.origin[1]) / c, z = (_q[2] - f.origin[2]) / c;
+  if (!(x >= 0 && y >= 0 && z >= 0 && x < nx - 1 && y < ny - 1 && z < nz - 1)) return f.bandWidth;
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), u = x - i, v = y - j, w = z - k;
+  const n = (k * ny + j) * nx + i, D = f.d, sy = nx, sz = nx * ny;
+  const c000 = D[n]!, c100 = D[n + 1]!, c010 = D[n + sy]!, c110 = D[n + 1 + sy]!;
+  const c001 = D[n + sz]!, c101 = D[n + 1 + sz]!, c011 = D[n + sy + sz]!, c111 = D[n + 1 + sy + sz]!;
+  const x00 = c000 + (c100 - c000) * u, x10 = c010 + (c110 - c010) * u, x01 = c001 + (c101 - c001) * u, x11 = c011 + (c111 - c011) * u;
+  const y0 = x00 + (x10 - x00) * v, y1 = x01 + (x11 - x01) * v;
+  return y0 + (y1 - y0) * w;
+}
+
 /** Signed distance from a solve-space point to the placed surfaces, and the outward normal (solve space) into `n`. */
 export function placedDistance(pf: PlacedField, p: V3, n: V3, tagOut?: Uint8Array): number {
   pf.pose.inv(p, _q);

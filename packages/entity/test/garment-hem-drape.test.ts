@@ -138,8 +138,12 @@ test("raked shin (seated-like), ride-up and re-settle: the hem lifts by the ride
   const h = settle("straight", stand);
   const L0 = h.length;
   for (let i = 0; i < 40; i++) h.step(seated);
-  assert.ok(Math.abs(L0 - h.length - rideUp(Math.PI / 2, Math.PI / 2)) < 1e-12, "fixed length along the leg path less the ride-up");
+  assert.ok(Math.abs(L0 - h.colLength[0]! - rideUp(Math.PI / 2, Math.PI / 2)) < 1e-12, "fixed length along the leg path less the ride-up (at the front)");
   assert.ok(Math.abs(rideUp(Math.PI / 2, 0) - RIDE_UP.knee * Math.PI / 2) < 1e-12);
+  // the back keeps slack behind the bent knee: the heel column rides up by (1 - back) of the front's, the sides as the front
+  const C = h.colLength, ru = rideUp(Math.PI / 2, Math.PI / 2);
+  assert.ok(Math.abs(C[h.N / 2]! - C[0]! - RIDE_UP.back * ru) < 1e-9, `back ${C[h.N / 2]} front ${C[0]}`);
+  assert.ok(Math.abs(C[h.N / 4]! - C[0]!) < 1e-9, `side ${C[h.N / 4]} front ${C[0]}`);
   const sf = hemSurface(h), pushed = pushSurfaceOut(h, sf, seated.shoe), rep = hemReport(h, seated, { surface: sf, pushed });
   assert.ok(pushed.worst < 0.008, `pushed ${JSON.stringify(pushed)}`);
   assert.equal(rep.findings.filter((x) => x.rule === "hem.intersect").length, 0, JSON.stringify(rep.findings));

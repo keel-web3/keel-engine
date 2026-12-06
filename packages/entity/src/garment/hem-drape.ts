@@ -18,7 +18,7 @@
 import { dcos, dsin } from "@keel-engine/core/dmath";
 import { SCREEN_TIERS } from "@keel-engine/lod";
 import { SURFACE_CLASSES } from "../contact/table.ts";
-import { placedDistance, type PlacedField, type V3 } from "./shoe-field.ts";
+import { placedDistance, placedValue, type PlacedField, type V3 } from "./shoe-field.ts";
 
 export type { V3 } from "./shoe-field.ts";
 export type HemTier = "hero" | "near" | "mid" | "far";
@@ -29,7 +29,7 @@ export type HemState = "over-break" | "stack" | "tucked" | "cuffed" | "cropped";
 /** Per tier: the solver tick (s), constraint iterations per tick, the cold-start settle (ticks). */
 export const HEM_TIER_SOLVE = {
   hero: { tick: 1 / 30, iterations: 5, settle: 40 },
-  near: { tick: 1 / 30, iterations: 2, settle: 24 },
+  near: { tick: 1 / 30, iterations: 3, settle: 24 },
 } as const;
 
 /** The denim's laws from the §9 class table: wall thickness, friction on leather (shoe), skin (bare foot) and floor. */
@@ -82,8 +82,12 @@ export interface HemFrame {
   readonly tier: HemTier;
 }
 
-/** Ride-up of the hem for a pose (m): fabric pulled round the bent knee and hip (fixed length along the leg path). */
-export const RIDE_UP = { knee: 0.03, hip: 0.012 } as const;
+/** Ride-up of the hem for a pose (m): fabric pulled round the bent knee and hip (fixed length along the leg path). The
+ *  bent knee lengthens the front's path over the kneecap and shortens the back's, so the back keeps slack: a column's
+ *  ride-up is the fitted one at the front and the sides, less `back` of it toward the heel (1 - back max(0, -cos angle
+ *  from the toe)). A uniform ride-up lifted the back of a seated straight hem 4-8 mm clear of the boot's collar; sharing
+ *  it (the front 1.5x) opened the seated front instead. */
+export const RIDE_UP = { knee: 0.03, hip: 0.012, back: 0.5 } as const;
 /** Clearance past the particle radius (m) beyond which a particle cannot put the render surface between it and its
  *  neighbours into the shoe: a B-spline stays in its control hull, and a convex shoe bulges between two resting
  *  particles by span^2 / 8 r (about 2.5 mm at a 2 cm span over a 2 cm heel radius); 6 mm still left samples drawn
@@ -120,7 +124,7 @@ export class HemDrape {
   private cosA: Float64Array; private sinA: Float64Array; private phase: Float64Array;
   /** this frame's geometry */
   readonly axis: V3 = [0, -1, 0]; readonly e1: V3 = [0, 0, 1]; readonly e2: V3 = [1, 0, 0]; readonly seam: V3 = [0, 0, 0];
-  seamR = 0; length = 0; seamAbove = 0; private lastSeam: V3 = [0, 0, 0]; private lastPin: Float64Array;
+  seamR = 0; length = 0; seamAbove = 0; /** per column: its free length (the ride-up shared round the ring) */ colLength = new Float64Array(0); private lastSeam: V3 = [0, 0, 0]; private lastPin: Float64Array;
   private ring0: number[] = [];
   /** the carry: each particle in the shoe's built frame and in the seam's frame (axis, e1, e2) at the last frame */
   private locS: Float64Array; private locL: Float64Array; private hasLoc = false; private acc = 0; private pinNow: Float64Array;
@@ -182,21 +186,25 @@ export class HemDrape {
     this.seamAbove = above;
     this.seam[0] = f.ankle[0] - a[0] * above; this.seam[1] = f.ankle[1] - a[1] * above; this.seam[2] = f.ankle[2] - a[2] * above;
     this.seamR = s.kneeR + (s.hemR - s.kneeR) * ((L - above) / L);
-    this.length = Math.max(0.5 * above, above + s.breakAllowance - rideUp(f.kneeFlex, f.hipFlex));
-    const h = this.length / (R - 1), M = this.crest.length;
+    const ru = rideUp(f.kneeFlex, f.hipFlex);
+    if (this.colLength.length !== N) this.colLength = new Float64Array(N);
+    let sum = 0;
+    for (let j = 0; j < N; j++) { const c = this.cosA[j]!; sum += this.colLength[j] = Math.max(0.5 * above, above + s.breakAllowance - ru * (1 - RIDE_UP.back * Math.max(0, -c))); }
+    // (the mean column: the rest tube's flare and the compression measure read it)
+    this.length = sum / N;
+    const H = this.colLength, M = this.crest.length;
     const r: number[] = []; for (let i = 0; i < R; i++) r.push(this.radiusAt(i));
     this.ring0 = r;
     let m = 0;
     const sin1 = dsin(Math.PI / N), sin2 = dsin(2 * Math.PI / N);
-    for (let i = 0; i < R - 1; i++) { const d = Math.sqrt(h * h + (r[i + 1]! - r[i]!) ** 2); for (let j = 0; j < N; j++) this.crest[m++] = d; }
+    for (let i = 0; i < R - 1; i++) for (let j = 0; j < N; j++) { const h = H[j]! / (R - 1); this.crest[m++] = Math.sqrt(h * h + (r[i + 1]! - r[i]!) ** 2); }
     for (let i = 1; i < R; i++) { const d = 2 * r[i]! * sin1; for (let j = 0; j < N; j++) this.crest[m++] = d; }
-    for (let i = 0; i < R - 2; i++) { const d = Math.sqrt(4 * h * h + (r[i + 2]! - r[i]!) ** 2); for (let j = 0; j < N; j++) this.crest[m++] = d; }
+    for (let i = 0; i < R - 2; i++) for (let j = 0; j < N; j++) { const h = H[j]! / (R - 1); this.crest[m++] = Math.sqrt(4 * h * h + (r[i + 2]! - r[i]!) ** 2); }
     for (let i = 1; i < R; i++) { const d = 2 * r[i]! * sin2; for (let j = 0; j < N; j++) this.crest[m++] = d; }
     for (let i = 0; i < R - 1; i++) {
       // the diagonal from (i, j) to (i + 1, j + 1) on the rest tube
       const c0 = r[i]!, c1 = r[i + 1]!, ca = dcos(2 * Math.PI / N);
-      const d = Math.sqrt(h * h + c0 * c0 + c1 * c1 - 2 * c0 * c1 * ca);
-      for (let j = 0; j < N; j++) this.crest[m++] = d;
+      for (let j = 0; j < N; j++) { const h = (H[j]! + H[(j + 1) % N]!) / 2 / (R - 1); this.crest[m++] = Math.sqrt(h * h + c0 * c0 + c1 * c1 - 2 * c0 * c1 * ca); }
     }
     if (m !== M) throw new Error("hem-drape: constraint count");
   }
@@ -220,8 +228,6 @@ export class HemDrape {
   private clear: Float64Array = new Float64Array(0); private lastP: Float64Array = new Float64Array(0);
   /** per particle: its last known-outside position this frame (the swept resolve's start) */
   private safe: Float64Array = new Float64Array(0); private safeOk: Uint8Array = new Uint8Array(0);
-  /** per particle: 1 when it may be within NEAR of the shoe (pushSurfaceOut reads it) */
-  near: Uint8Array = new Uint8Array(0);
   private bound(f: HemFrame): void {
     if (!f.shoe) return;
     const F = f.shoe.field, c = F.cell, hx = (F.dims[0] - 1) * c / 2, hy = (F.dims[1] - 1) * c / 2, hz = (F.dims[2] - 1) * c / 2;
@@ -253,8 +259,6 @@ export class HemDrape {
     const lp = this.lastP, cl = this.clear[k]!;
     // (sqrt3: the sampled field's Lipschitz constant, as pushSurfaceOut's skip)
     const mv = cl > 0 ? SQRT3 * Math.sqrt((px - lp[o]!) ** 2 + (py - lp[o + 1]!) ** 2 + (pz - lp[o + 2]!) ** 2) : 0;
-    // (near the shoe, by the same bound: the render push-out samples only spans with a near particle)
-    this.near[k] = cl > 0 && cl - mv > NEAR ? 0 : 1;
     if (f.shoe && cl - mv <= rad && (px - this.sc[0]) ** 2 + (py - this.sc[1]) ** 2 + (pz - this.sc[2]) ** 2 < this.sr2) {
       const p = this._p; p[0] = px; p[1] = py; p[2] = pz;
       let d = placedDistance(f.shoe, p, this._n, this._tag);
@@ -358,6 +362,21 @@ export class HemDrape {
       const cut = tl < mu.s * dep ? 1 : Math.min(1, mu.k * dep / tl);
       x[o] -= tx * cut; x[o + 1] -= ty * cut; x[o + 2] -= tz * cut;
     }
+    // one projection pass on the shoe contacts after friction: a tangential step over a concave join (the shaft into the
+    // heel counter) ends inside; out along the field's normal to the radius, the bookkeeping (contact, depth, the swept
+    // start) left as the iterations set it
+    if (f.shoe) {
+      const p = this._p, n = this._n, rad = this.rad;
+      for (let k = N; k < P; k++) {
+        const c = this.contact[k]!; if (c !== 1 && c !== 2) continue;
+        const o = k * 3; p[0] = x[o]!; p[1] = x[o + 1]!; p[2] = x[o + 2]!;
+        const d = placedDistance(f.shoe, p, n); this.stats.lookups++;
+        if (d >= rad) continue;
+        const nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); if (nl < 1e-9) continue;
+        const dd = rad - d; x[o] += n[0] / nl * dd; x[o + 1] += n[1] / nl * dd; x[o + 2] += n[2] / nl * dd;
+        if (x[o + 1]! < f.floorY + rad) x[o + 1] = f.floorY + rad;
+      }
+    }
     this.stats.ticks++; this.stats.iterations += iterations;
   }
 
@@ -365,10 +384,11 @@ export class HemDrape {
    *  seam, sagging toward gravity, sliding over the shoe's offset surface and the floor at its fixed length; where the
    *  floor stops it, the rest stacks in folds outward. */
   conform(f: HemFrame): void {
-    const R = this.R, N = this.N, x = this.x, h = this.length / (R - 1), rad = this.rad, a = this.axis;
+    const R = this.R, N = this.N, x = this.x, rad = this.rad, a = this.axis;
     const pinned = this.lastPin; this.pin(pinned);
     const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
     for (let j = 0; j < N; j++) {
+      const h = this.colLength[j]! / (R - 1);
       const c = this.cosA[j]!, s = this.sinA[j]!;
       const ox = c * this.e1[0] + s * this.e2[0], oy = c * this.e1[1] + s * this.e2[1], oz = c * this.e1[2] + s * this.e2[2];
       let qx = pinned[j * 3]!, qy = pinned[j * 3 + 1]!, qz = pinned[j * 3 + 2]!;
@@ -431,7 +451,7 @@ export class HemDrape {
     this.frameGeometry(f);
     this.bound(f);
     // (the shoe moved with the foot since the last frame: every particle looks again once)
-    if (this.clear.length !== this.R * this.N) { this.clear = new Float64Array(this.R * this.N); this.lastP = new Float64Array(this.R * this.N * 3); this.safe = new Float64Array(this.R * this.N * 3); this.safeOk = new Uint8Array(this.R * this.N); this.near = new Uint8Array(this.R * this.N).fill(1); }
+    if (this.clear.length !== this.R * this.N) { this.clear = new Float64Array(this.R * this.N); this.lastP = new Float64Array(this.R * this.N * 3); this.safe = new Float64Array(this.R * this.N * 3); this.safeOk = new Uint8Array(this.R * this.N); }
     this.clear.fill(0); this.safeOk.fill(0);
     if (f.tier === "far") { this.tier = "far"; this.warm = false; this.hasLoc = false; return "far"; }
     if (f.tier === "mid") { this.conform(f); this.tier = "mid"; this.warm = false; this.hasLoc = false; this.finish(t0); return "mid"; }
@@ -572,9 +592,28 @@ function cyclicInverse(N: number): Float64Array {
   }
   return c;
 }
+/** The open column's interpolation matrix (R x R, row-major): control rows C with C[0] = X[0], C[R-1] = X[R-1] and
+ *  (C[i-1] + 4 C[i] + C[i+1]) / 6 = X[i] inside (the mirrored end rows make the curve pass through the end rows). */
+const _ccol = new Map<number, Float64Array>();
+function columnInverse(R: number): Float64Array {
+  let M = _ccol.get(R);
+  if (!M) {
+    // A C = X, A tridiagonal: identity end rows, (1, 4, 1) / 6 inside; inverted by Gauss-Jordan once per R
+    const A = new Float64Array(R * R), I = new Float64Array(R * R);
+    for (let i = 0; i < R; i++) { I[i * R + i] = 1; if (i === 0 || i === R - 1) A[i * R + i] = 1; else { A[i * R + i - 1] = 1 / 6; A[i * R + i] = 4 / 6; A[i * R + i + 1] = 1 / 6; } }
+    for (let c = 0; c < R; c++) {
+      const pv = A[c * R + c]!;
+      for (let k = 0; k < R; k++) { A[c * R + k] /= pv; I[c * R + k] /= pv; }
+      for (let r = 0; r < R; r++) { if (r === c) continue; const f = A[r * R + c]!; if (!f) continue; for (let k = 0; k < R; k++) { A[r * R + k] -= f * A[c * R + k]!; I[r * R + k] -= f * I[c * R + k]!; } }
+    }
+    M = I; _ccol.set(R, M);
+  }
+  return M;
+}
+let _xc = new Float64Array(0);
 export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface): HemSurface {
   const R = h.R, N = h.N, rows = (R - 1) * along + 1, cols = N * around;
-  const p = out?.p ?? new Float64Array(rows * cols * 3), n = out?.n ?? new Float64Array(rows * cols * 3), x = h.x;
+  const p = out?.p ?? new Float64Array(rows * cols * 3), n = out?.n ?? new Float64Array(rows * cols * 3);
   // (separable: each output row's ring of N control points first, from the four particle rows round it, then round
   // the ring; the basis weights per sample offset are fixed)
   const w = (t: number, out: Float64Array, o: number) => { const t2 = t * t, t3 = t2 * t, u = 1 - t; out[o] = u * u * u / 6; out[o + 1] = (3 * t3 - 6 * t2 + 4) / 6; out[o + 2] = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6; out[o + 3] = t3 / 6; };
@@ -582,8 +621,20 @@ export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface)
   const wu = new Float64Array(4), ring = _ring.length >= N * 3 ? _ring : (_ring = new Float64Array(N * 3));
   // round the ring the spline interpolates the particles: an approximating B-spline shrinks a convex ring toward its
   // centre (into the shoe it wraps, 7-9 mm at a resting hem); the control ring Q solves (Q[j-1] + 4 Q[j] + Q[j+1]) / 6
-  // = X[j] through the exact circulant inverse. Down the columns it stays approximating (no overshoot at a fold).
+  // = X[j] through the exact circulant inverse.
   const ci = cyclicInverse(N), Q = _q.length >= R * N * 3 ? _q : (_q = new Float64Array(R * N * 3));
+  // down the columns it interpolates too (the control rows through the column inverse): an approximating column cut
+  // the corner where the cloth folds over a raked boot's collar lip (9 mm in before the push-out on the raked test,
+  // 7.7 interpolated; drawn within 1 mm either way)
+  let x = h.x;
+  {
+    const Mc = columnInverse(R), X = _xc.length >= R * N * 3 ? _xc : (_xc = new Float64Array(R * N * 3)), x0 = h.x;
+    for (let i = 0; i < R; i++) for (let j = 0; j < N; j++) for (let c = 0; c < 3; c++) {
+      let v = 0; for (let k = 0; k < R; k++) v += Mc[i * R + k]! * x0[(k * N + j) * 3 + c]!;
+      X[(i * N + j) * 3 + c] = v;
+    }
+    x = X;
+  }
   for (let i = 0; i < R; i++) for (let j = 0; j < N; j++) {
     let qx = 0, qy = 0, qz = 0;
     for (let k = 0; k < N; k++) { const o = (i * N + (j + k) % N) * 3, w = ci[k]!; qx += w * x[o]!; qy += w * x[o + 1]!; qz += w * x[o + 2]!; }
@@ -617,39 +668,69 @@ export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface)
   return out ?? { rows, cols, p, n };
 }
 
+/** The field's gradient at p by central differences 1 mm apart (solve space), into n: the fallback where the cell's own
+ *  gradient points along the surface. */
+function fdGradient(shoe: PlacedField, p: V3, n: V3): void {
+  const e = 0.001, q: V3 = [p[0], p[1], p[2]];
+  for (let a = 0; a < 3; a++) { q[a] = p[a] + e; const hi = placedValue(shoe, q); q[a] = p[a] - e; const lo = placedValue(shoe, q); q[a] = p[a]; n[a] = (hi - lo) / (2 * e); }
+}
+
 /** Push the surface's inner wall out of the shoe (render belt and braces between particles: a convex shoe bulges
- *  between two particles on it). Returns how many samples moved and the worst depth found (the report logs it). */
-let _span = new Uint8Array(0);
-export function pushSurfaceOut(h: HemDrape, s: HemSurface, shoe: PlacedField | null | undefined): { count: number; worst: number } {
-  // (every tier that draws: the spans with a particle within NEAR of the shoe, re-checked to 3 passes. Near with only
-  // the resting particles' spans, or 2 passes, still drew 2.6 mm into the shoe walking. A temporal skip across frames
-  // (each sample's last clearance less its motion and the shoe's) still let the rig's heels draw 3-5 mm in: no skip)
-  if (!shoe || h.tier === "far") return { count: 0, worst: 0 };
+ *  between two particles on it). Returns how many samples moved, the worst depth found (the report logs it) and how
+ *  many samples it looked up. */
+let _span = new Uint8Array(0), _dk = new Float64Array(0);
+export function pushSurfaceOut(h: HemDrape, s: HemSurface, shoe: PlacedField | null | undefined): { count: number; worst: number; checked: number } {
+  // (every tier that draws; deterministic, no skip across frames: a temporal skip let the rig's heels draw 3-5 mm in.
+  // The span limit is exact this frame: each particle's distance is looked up where it is now (value only), and only
+  // the spans with a control particle within NEAR of the shoe, or in contact, sample the field. The
+  // stale per-tick flag it replaces flagged most of the ring on a carried frame. Samples are checked by value; the
+  // gradient is read only for the ones it pushes, re-checked to 3 passes.)
+  if (!shoe || h.tier === "far") return { count: 0, worst: 0, checked: 0 };
   const half = h.spec.wall / 2, need = half + 0.0005, p: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
-  const R = h.R, N = h.N, along = (s.rows - 1) / (R - 1), around = s.cols / N, near = h.near, contact = h.contact;
-  let moved = 0, worst = 0;
-  // (a sample whose 4x4 control particles are all far from the shoe cannot be in it: skip its lookup; per span once)
-  const useNear = near.length === R * N, span = useNear ? (_span.length >= R * N ? _span : (_span = new Uint8Array(R * N))) : _span;
-  if (useNear) for (let i = 0; i < R; i++) for (let j = 0; j < N; j++) {
+  const R = h.R, N = h.N, along = (s.rows - 1) / (R - 1), around = s.cols / N, contact = h.contact, x = h.x, lim = NEAR;
+  if (_span.length < R * N) { _span = new Uint8Array(R * N); _dk = new Float64Array(R * N); }
+  const span = _span, dk = _dk;
+  // the field's bounding sphere (solve space): a particle outside it is at least its distance to the sphere away
+  const F = shoe.field, c = F.cell, hx = (F.dims[0] - 1) * c / 2, hy = (F.dims[1] - 1) * c / 2, hz = (F.dims[2] - 1) * c / 2;
+  const sc: V3 = [0, 0, 0]; shoe.pose.fwd([F.origin[0] + hx, F.origin[1] + hy, F.origin[2] + hz], sc);
+  const sr = Math.sqrt(hx * hx + hy * hy + hz * hz) + lim;
+  let checked = 0;
+  for (let k = 0; k < R * N; k++) {
+    const o = k * 3; p[0] = x[o]!; p[1] = x[o + 1]!; p[2] = x[o + 2]!;
+    dk[k] = (p[0] - sc[0]) ** 2 + (p[1] - sc[1]) ** 2 + (p[2] - sc[2]) ** 2 > sr * sr ? Infinity : placedValue(shoe, p);
+  }
+  for (let i = 0; i < R; i++) for (let j = 0; j < N; j++) {
     let any = 0;
-    for (let di = -1; di <= 2 && !any; di++) { const ii = i + di; if (ii < 0 || ii >= R) continue; for (let dj = -1; dj <= 2; dj++) { const k = ii * N + (j + dj + N) % N; if (near[k] || contact[k] === 1 || contact[k] === 2) { any = 1; break; } } }
+    for (let di = -1; di <= 2 && !any; di++) { const ii = i + di; if (ii < 0 || ii >= R) continue; for (let dj = -1; dj <= 2; dj++) { const k = ii * N + (j + dj + N) % N; if (dk[k]! < lim || contact[k] === 1 || contact[k] === 2) { any = 1; break; } } }
     span[i * N + j] = any;
   }
+  let moved = 0, worst = 0;
   for (let k = 0; k < s.rows * s.cols; k++) {
-    if (useNear) { const r = Math.floor(k / s.cols), c = k % s.cols; if (!span[Math.min(R - 1, Math.floor(r / along)) * N + Math.floor(c / around)]) continue; }
+    const r = Math.floor(k / s.cols), cc = k % s.cols;
+    if (!span[Math.min(R - 1, Math.floor(r / along)) * N + Math.floor(cc / around)]) continue;
     const o = k * 3; p[0] = s.p[o]!; p[1] = s.p[o + 1]!; p[2] = s.p[o + 2]!;
-    const d = placedDistance(shoe, p, n);
+    const d = placedValue(shoe, p); checked++;
     if (d < need) {
-      const nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1, dd = need - d;
-      for (let it = 0; it < 3; it++) {
-        s.p[o] += n[0] / nl * dd; s.p[o + 1] += n[1] / nl * dd; s.p[o + 2] += n[2] / nl * dd;
+      // out along the field's normal; a step that does not gain (the cell gradient turns sideways next to a thin heel
+      // counter or the collar's lip: a sample drawn 0.8 mm in ended 1.15 mm in) is taken back and retried along the
+      // central-difference gradient at 1 mm, then halved; at most 6 steps, the best position kept
+      let cur = d, fd = false;
+      for (let it = 0; it < 6 && cur < need - 1e-4; it++) {
+        if (fd) fdGradient(shoe, p, n); else placedDistance(shoe, p, n);
+        const nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) || 1;
+        let dd = need - cur, ok = false;
+        for (let half2 = 0; half2 < 3 && !ok; half2++, dd /= 2) {
+          p[0] = s.p[o]! + n[0] / nl * dd; p[1] = s.p[o + 1]! + n[1] / nl * dd; p[2] = s.p[o + 2]! + n[2] / nl * dd;
+          const d2 = placedValue(shoe, p);
+          if (d2 > cur + 1e-6) { s.p[o] = p[0]; s.p[o + 1] = p[1]; s.p[o + 2] = p[2]; cur = d2; ok = true; }
+        }
         p[0] = s.p[o]!; p[1] = s.p[o + 1]!; p[2] = s.p[o + 2]!;
-        const d2 = placedDistance(shoe, p, n); if (d2 >= need - 1e-4) break;
+        if (!ok) { if (fd) break; fd = true; }
       }
       moved++; if (half - d > worst) worst = half - d;
     }
   }
-  return { count: moved, worst };
+  return { count: moved, worst, checked };
 }
 
 // ---- §9.x state and diagnose -------------------------------------------------------------------------------------------
