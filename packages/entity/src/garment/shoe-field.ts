@@ -225,13 +225,15 @@ export interface PlacedShoeSpec {
 }
 
 /** The placement footwear's keelShoeGeometry applies (mirror, shaft bend by height, pitch about the heel, then the
- *  rigid frame), with its inverse. The bend's inverse is a fixed-point iteration on the height weight (3 passes: under
- *  1e-6 m on the shipped blends). */
+ *  rigid frame), with its inverse. The bend's inverse is a root of the unbent height (secant: under 1e-9 m
+ *  on the seated rakes in a few steps; below the blend, one). */
 export function placedShoe(s: PlacedShoeSpec): ShoePose {
   const R = s.R ?? [1, 0, 0, 0, 1, 0, 0, 0, 1], t = s.t, side = s.side, X: V3 = [1, 0, 0];
   const pitch = s.pitch ?? 0, H = s.pivot ?? [0, 0, 0], bend = s.bend && s.bend.angle > 0 ? s.bend : undefined;
   const wOf = (y: number) => { if (!bend) return 0; const u = Math.max(0, Math.min(1, (y - bend.y0) / (bend.y1 - bend.y0))); return u * u * (3 - 2 * u); };
   const tmp: V3 = [0, 0, 0];
+  // (the built point q unbent by the weight at height y, into out; returns its height)
+  const unbend = (qx: number, qy: number, qz: number, y: number, out: V3) => { tmp[0] = qx; tmp[1] = qy; tmp[2] = qz; rotAxis(tmp, bend!.axis, -bend!.angle * wOf(y), out); return out[1]; };
   const pose: ShoePose = {
     fwd(p, out) {
       out[0] = side * p[0]; out[1] = p[1]; out[2] = p[2];
@@ -247,7 +249,15 @@ export function placedShoe(s: PlacedShoeSpec): ShoePose {
       if (pitch) { out[0] -= H[0]; out[1] -= H[1]; out[2] -= H[2]; rotAxis(out, X, pitch, out); out[0] += H[0]; out[1] += H[1]; out[2] += H[2]; }
       if (bend) {
         const qx = out[0], qy = out[1], qz = out[2];
-        for (let it = 0; it < 12; it++) { const w = wOf(out[1]); tmp[0] = qx; tmp[1] = qy; tmp[2] = qz; rotAxis(tmp, bend.axis, -bend.angle * w, out); }
+        // (solve y = F(y), F the height after unbending by the weight at y: secant steps from the bent height, then
+        // the unbend at the root; under 1e-9 m in a few steps where the plain fixed point needed dozens)
+        let y0 = qy, g0 = unbend(qx, qy, qz, y0, out) - y0, y1 = y0 + g0;
+        for (let it = 0; it < 16 && Math.abs(y1 - y0) > 1e-10; it++) {
+          const g1 = unbend(qx, qy, qz, y1, out) - y1, dg = g1 - g0;
+          const y2 = Math.abs(dg) > 1e-14 ? y1 - g1 * (y1 - y0) / dg : y1 + g1;
+          y0 = y1; g0 = g1; y1 = y2;
+        }
+        unbend(qx, qy, qz, y1, out);
       }
       out[0] *= side;
       return out;

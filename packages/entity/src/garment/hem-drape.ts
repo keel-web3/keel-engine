@@ -77,6 +77,11 @@ export interface HemFrame {
 
 /** Ride-up of the hem for a pose (m): fabric pulled round the bent knee and hip (fixed length along the leg path). */
 export const RIDE_UP = { knee: 0.03, hip: 0.012 } as const;
+/** Clearance past the particle radius (m) beyond which a particle cannot put the render surface between it and its
+ *  neighbours into the shoe: a B-spline stays in its control hull, and a convex shoe bulges between two resting
+ *  particles by span^2 / 8 r (about 2.5 mm at a 2 cm span over a 2 cm heel radius), so 6 mm leaves margin; the
+ *  diagnose's hem.intersect judges the drawn surface regardless. */
+const NEAR = 0.006;
 export const rideUp = (kneeFlex = 0, hipFlex = 0) => RIDE_UP.knee * Math.max(0, kneeFlex) + RIDE_UP.hip * Math.max(0, hipFlex);
 
 const hash01 = (seed: number, i: number) => {
@@ -204,6 +209,8 @@ export class HemDrape {
   private clear: Float64Array = new Float64Array(0); private lastP: Float64Array = new Float64Array(0);
   /** per particle: its last known-outside position this frame (the swept resolve's start) */
   private safe: Float64Array = new Float64Array(0); private safeOk: Uint8Array = new Uint8Array(0);
+  /** per particle: 1 when it may be within NEAR of the shoe (pushSurfaceOut reads it) */
+  near: Uint8Array = new Uint8Array(0);
   private bound(f: HemFrame): void {
     if (!f.shoe) return;
     const F = f.shoe.field, c = F.cell, hx = (F.dims[0] - 1) * c / 2, hy = (F.dims[1] - 1) * c / 2, hz = (F.dims[2] - 1) * c / 2;
@@ -234,6 +241,8 @@ export class HemDrape {
     // the radius since its last lookup cannot touch; the clearance is kept per particle and reset each frame)
     const lp = this.lastP, cl = this.clear[k]!;
     const mv = cl > 0 ? Math.sqrt((px - lp[o]!) ** 2 + (py - lp[o + 1]!) ** 2 + (pz - lp[o + 2]!) ** 2) : 0;
+    // (near the shoe, by the same bound: the render push-out samples only spans with a near particle)
+    this.near[k] = cl > 0 && cl - mv > NEAR ? 0 : 1;
     if (f.shoe && cl - mv <= rad && (px - this.sc[0]) ** 2 + (py - this.sc[1]) ** 2 + (pz - this.sc[2]) ** 2 < this.sr2) {
       const p = this._p; p[0] = px; p[1] = py; p[2] = pz;
       let d = placedDistance(f.shoe, p, this._n, this._tag);
@@ -410,7 +419,7 @@ export class HemDrape {
     this.frameGeometry(f);
     this.bound(f);
     // (the shoe moved with the foot since the last frame: every particle looks again once)
-    if (this.clear.length !== this.R * this.N) { this.clear = new Float64Array(this.R * this.N); this.lastP = new Float64Array(this.R * this.N * 3); this.safe = new Float64Array(this.R * this.N * 3); this.safeOk = new Uint8Array(this.R * this.N); }
+    if (this.clear.length !== this.R * this.N) { this.clear = new Float64Array(this.R * this.N); this.lastP = new Float64Array(this.R * this.N * 3); this.safe = new Float64Array(this.R * this.N * 3); this.safeOk = new Uint8Array(this.R * this.N); this.near = new Uint8Array(this.R * this.N).fill(1); }
     this.clear.fill(0); this.safeOk.fill(0);
     if (f.tier === "far") { this.tier = "far"; this.warm = false; return "far"; }
     if (f.tier === "mid") { this.conform(f); this.tier = "mid"; this.warm = false; this.finish(t0); return "mid"; }
@@ -447,20 +456,27 @@ export class HemDrape {
  *  the hem edge exact (the seam stays invisible). positions/normals are the cloth's mid surface; the renderer offsets
  *  the walls by +-wall/2. */
 export interface HemSurface { readonly rows: number; readonly cols: number; readonly p: Float64Array; readonly n: Float64Array }
+let _ring = new Float64Array(0);
 export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface): HemSurface {
   const R = h.R, N = h.N, rows = (R - 1) * along + 1, cols = N * around;
   const p = out?.p ?? new Float64Array(rows * cols * 3), n = out?.n ?? new Float64Array(rows * cols * 3), x = h.x;
-  const cr = (a: number, b: number, c: number, d: number, t: number) => { const t2 = t * t, t3 = t2 * t, u = 1 - t; return (u * u * u * a + (3 * t3 - 6 * t2 + 4) * b + (-3 * t3 + 3 * t2 + 3 * t + 1) * c + t3 * d) / 6; };
-  const X = (i: number, j: number, c: number) => x[(i * N + ((j % N) + N) % N) * 3 + c]!;
+  // (separable: each output row's ring of N control points first, from the four particle rows round it, then round
+  // the ring; the basis weights per sample offset are fixed)
+  const w = (t: number, out: Float64Array, o: number) => { const t2 = t * t, t3 = t2 * t, u = 1 - t; out[o] = u * u * u / 6; out[o + 1] = (3 * t3 - 6 * t2 + 4) / 6; out[o + 2] = (-3 * t3 + 3 * t2 + 3 * t + 1) / 6; out[o + 3] = t3 / 6; };
+  const wv = new Float64Array(around * 4); for (let q = 0; q < around; q++) w(q / around, wv, q * 4);
+  const wu = new Float64Array(4), ring = _ring.length >= N * 3 ? _ring : (_ring = new Float64Array(N * 3));
   // (rows past the ends mirrored about the end row: P(-1) = 2 P(0) - P(1), so the curve passes through the end rows)
-  const P = (i: number, j: number, c: number) => i < 0 ? 2 * X(0, j, c) - X(-i, j, c) : i > R - 1 ? 2 * X(R - 1, j, c) - X(2 * (R - 1) - i, j, c) : X(i, j, c);
+  const at = (i: number, j: number, c: number) => i < 0 ? 2 * x[j * 3 + c]! - x[(-i * N + j) * 3 + c]! : i > R - 1 ? 2 * x[((R - 1) * N + j) * 3 + c]! - x[((2 * (R - 1) - i) * N + j) * 3 + c]! : x[(i * N + j) * 3 + c]!;
   for (let r = 0; r < rows; r++) {
     const i = Math.min(R - 2, Math.floor(r / along)), u = r / along - i;
-    for (let q = 0; q < cols; q++) {
-      const j = Math.floor(q / around), v = q / around - j, o = (r * cols + q) * 3;
-      for (let c = 0; c < 3; c++) {
-        const row = (ii: number) => cr(P(ii, j - 1, c), P(ii, j, c), P(ii, j + 1, c), P(ii, j + 2, c), v);
-        p[o + c] = cr(row(i - 1), row(i), row(i + 1), row(i + 2), u);
+    w(u, wu, 0);
+    for (let j = 0; j < N; j++) for (let c = 0; c < 3; c++)
+      ring[j * 3 + c] = wu[0]! * at(i - 1, j, c) + wu[1]! * at(i, j, c) + wu[2]! * at(i + 1, j, c) + wu[3]! * at(i + 2, j, c);
+    for (let j = 0; j < N; j++) {
+      const j0 = ((j - 1 + N) % N) * 3, j1 = j * 3, j2 = ((j + 1) % N) * 3, j3 = ((j + 2) % N) * 3;
+      for (let k = 0; k < around; k++) {
+        const o = (r * cols + j * around + k) * 3, b0 = wv[k * 4]!, b1 = wv[k * 4 + 1]!, b2 = wv[k * 4 + 2]!, b3 = wv[k * 4 + 3]!;
+        for (let c = 0; c < 3; c++) p[o + c] = b0 * ring[j0 + c]! + b1 * ring[j1 + c]! + b2 * ring[j2 + c]! + b3 * ring[j3 + c]!;
       }
     }
   }
@@ -479,11 +495,21 @@ export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface)
 
 /** Push the surface's inner wall out of the shoe (render belt and braces between particles: a convex shoe bulges
  *  between two particles on it). Returns how many samples moved and the worst depth found (the report logs it). */
+let _span = new Uint8Array(0);
 export function pushSurfaceOut(h: HemDrape, s: HemSurface, shoe: PlacedField | null | undefined): { count: number; worst: number } {
   if (!shoe) return { count: 0, worst: 0 };
   const half = h.spec.wall / 2, need = half + 0.0005, p: V3 = [0, 0, 0], n: V3 = [0, 0, 0];
+  const R = h.R, N = h.N, along = (s.rows - 1) / (R - 1), around = s.cols / N, near = h.near;
   let moved = 0, worst = 0;
+  // (a sample whose 4x4 control particles are all far from the shoe cannot be in it: skip its lookup; per span once)
+  const useNear = near.length === R * N, span = useNear ? (_span.length >= R * N ? _span : (_span = new Uint8Array(R * N))) : _span;
+  if (useNear) for (let i = 0; i < R; i++) for (let j = 0; j < N; j++) {
+    let any = 0;
+    for (let di = -1; di <= 2 && !any; di++) { const ii = i + di; if (ii < 0 || ii >= R) continue; for (let dj = -1; dj <= 2; dj++) if (near[ii * N + (j + dj + N) % N]) { any = 1; break; } }
+    span[i * N + j] = any;
+  }
   for (let k = 0; k < s.rows * s.cols; k++) {
+    if (useNear) { const r = Math.floor(k / s.cols), c = k % s.cols; if (!span[Math.min(R - 1, Math.floor(r / along)) * N + Math.floor(c / around)]) continue; }
     const o = k * 3; p[0] = s.p[o]!; p[1] = s.p[o + 1]!; p[2] = s.p[o + 2]!;
     const d = placedDistance(shoe, p, n);
     if (d < need) {
