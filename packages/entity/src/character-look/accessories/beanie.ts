@@ -41,6 +41,9 @@ export interface BeanieSpec {
   /** the yarn (sheen, fuzz, heathering in the knit shader); absent: wool */
   readonly yarn?: Yarn;
 }
+/** The kinds the seed pool may draw: only a kind that has passed the critic round (7 of 10 on shape and material, both heads) ships.
+ *  The others still build in the studio, they are just never seeded. Add a kind here when it passes. */
+export const BEANIE_SHIPPED: readonly BeanieKind[] = ["fisherman"];
 const S = (seed: unknown, f: string) => choiceStream(seed, f);
 const KIND_W: Readonly<Record<Sex, readonly (readonly [BeanieKind, number])[]>> = {
   f: [["cuffed", 0.4], ["watch", 0.12], ["slouch", 0.14], ["fisherman", 0.12], ["pom", 0.22]],
@@ -51,7 +54,7 @@ const COLOUR_W: readonly (readonly [string, number])[] = [["black", 0.34], ["cha
 export function seedBeanie(seed: unknown, ctx: { frame: Sex; headCirc: number; cluster?: Cluster; cold?: number; hasHair?: boolean }): BeanieSpec | null {
   const cl = ctx.cluster ?? "none";
   if (S(seed, "accessories.beanie").f() >= Math.min(0.95, pWear("beanie", ctx.frame, cl) * (ctx.cold ?? 1))) return null;
-  const r = S(seed, "accessories.beanie.build"), kind = pickW(r, KIND_W[ctx.frame]);
+  const r = S(seed, "accessories.beanie.build"), kind = pickW(r, KIND_W[ctx.frame].filter(([k]) => BEANIE_SHIPPED.includes(k)));
   const knit: BeanieKnit = kind === "fisherman" ? "chunky-rib" : r.f() < 0.08 ? "jersey" : r.f() < 0.15 ? "chunky-rib" : "rib";
   const stretch = 0.08 + 0.07 * r.f();
   return {
@@ -173,13 +176,13 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     // doubled at a cuff (a lip at its top edge), single above; a soft ease in the dome so the body is not shrink-wrapped
     const step = hasCuff ? 1 - smooth(spec.cuff - 0.0022, spec.cuff + 0.0022, s) : 0;
     // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
-    const RR = 0.0038, ds = (s - spec.cuff) / (RR * 1.5), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.85 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
+    const RR = 0.0038, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.5 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
     const thick = K + (T0 - K) * step + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0035) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
     const rel = relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
     // crown gather: a small dimple and six faint decrease lines radiating from the crown point
     const arcC = (crownEl - el) * Rm(az);
-    const gather = -0.0022 * Math.exp(-((arcC / 0.014) ** 2)) - 0.0007 * Math.cos(6 * az + 0.4) * Math.exp(-((arcC / 0.04) ** 2)) ;
+    const gather = -0.0009 * Math.exp(-((arcC / 0.014) ** 2)) - 0.0007 * Math.cos(6 * az + 0.4) * Math.exp(-((arcC / 0.04) ** 2)) ;
     const seam = jersey ? -0.0006 * Math.exp(-(((az - Math.PI + (az < 0 ? Math.PI * 2 : 0)) * Rm(az) / 0.0016) ** 2)) : 0;
     const r = inner(az, el) + thick + ease + GEOM_RIB * amp * rel * fade + (spec.slouch > 0 ? 0 : gather * (jersey ? 1.6 : 1)) + seam;
     aoBody.push(clamp(0.92 + 0.08 * rel, 0.3, 1)); knBody.push(Math.cos(az), Math.sin(az), s / stitchH, Wt(el));
@@ -343,10 +346,10 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   if (spec.pom > 0) {
     // a fluffy pom as shell fur: the same low-frequency silhouette repeated as shells, the shader (knit.ts, kind fur) discards each shell
     // against a per-strand hash, so the strands taper and the centre stays dense; no spikes, no hollow
-    const seg = lod === "hero" ? 28 : lod === "near" ? 20 : 12, N = lod === "hero" ? 14 : lod === "near" ? 9 : 4, c = add(tip, scl(tipDir, spec.pom * 0.9));
+    const seg = lod === "hero" ? 28 : lod === "near" ? 20 : 12, N = lod === "hero" ? 14 : lod === "near" ? 9 : 4, c = add(tip, scl(tipDir, spec.pom * 0.62));   // sunk into the crown: seated, no float
     const fur: MeshArrays = { pos: [], nor: [], ix: [] }, aoP: number[] = [], knP: number[] = [];
     for (let sh = 0; sh < N; sh++) {
-      const sf = sh / (N - 1), sp = sphere([0, 0, 0], spec.pom * (0.78 + 0.36 * sf), seg, 1), base = fur.pos.length / 3;
+      const sf = sh / (N - 1), sp = sphere([0, 0, 0], spec.pom * (0.86 + 0.22 * sf), seg, 1), base = fur.pos.length / 3;
       for (let i = 0; i < sp.pos.length; i += 3) {
         const x = sp.pos[i]!, y = sp.pos[i + 1]!, z = sp.pos[i + 2]!, n3 = hash2(Math.round(x * 110), Math.round(y * 110) + Math.round(z * 90)), k = 1 + (n3 - 0.5) * 0.12;
         fur.pos.push(c[0] + x * k, c[1] + y * k, c[2] + z * k); fur.nor.push(sp.nor[i]!, sp.nor[i + 1]!, sp.nor[i + 2]!);
