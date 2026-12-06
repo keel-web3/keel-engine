@@ -36,7 +36,7 @@ export function necklaceDesign(s: NecklaceSpec): NecklaceDesign {
 /** P(over | design): the recipe architect's soft priors (unverified). */
 export const OVER_ODDS: Readonly<Record<NecklaceDesign, number>> = { statement: 0.85, pendant: 0.7, locket: 0.5, "fine-chain": 0.35, tag: 0.3 };
 /** The style cluster's tilt on the odds of over (unverified). */
-export const CLUSTER_OVER_TILT: Readonly<Record<string, number>> = { minimal: 0.8, traditional: 1, "alt-punk": 1.25, maximalist: 1.4 };
+export const CLUSTER_OVER_TILT: Readonly<Record<string, number>> = { none: 1, minimal: 0.8, traditional: 1, "alt-punk": 1.25, maximalist: 1.4 };
 /** Loops this short are chokers: always on the skin (the recipe architect's CHOKER_MAX_LENGTH). */
 export const CHOKER_MAX_LENGTH = 0.38;
 
@@ -55,8 +55,12 @@ export interface LayerOption { readonly layer: NecklaceLayer; readonly valid: bo
 /**
  * The layer states this outfit allows for this necklace, each with why and a weight (the seed's odds among the valid).
  * drop: how far below the notch the chain's front hangs (m; the caller's sim, or ~ the loop's slack when unknown).
+ * legal: the outfit's legal states, from the catalogue's one gate legalNecklaceLayers(outfit)
+ * (@keel-engine/entity/character-catalogue, packs/necklace-layer.ts), which resolve checks too: states outside it are
+ * invalid here, so the seed and resolve never drift apart. Garment names are the wardrobe layers (top, outer).
  */
-export function necklaceLayerOptions(spec: NecklaceSpec, garments: readonly NeckGarment[], o: { cluster?: string; drop?: number } = {}): LayerOption[] {
+export interface NecklaceLayerOpts { readonly cluster?: string; readonly drop?: number; readonly legal?: readonly string[] }
+export function necklaceLayerOptions(spec: NecklaceSpec, garments: readonly NeckGarment[], o: NecklaceLayerOpts = {}): LayerOption[] {
   if (!garments.length) return [];
   const design = necklaceDesign(spec);
   const tilt = CLUSTER_OVER_TILT[o.cluster ?? "traditional"] ?? 1;
@@ -76,10 +80,12 @@ export function necklaceLayerOptions(spec: NecklaceSpec, garments: readonly Neck
     const uWhy = choker && i !== 0 ? `a choker lies on the skin: under ${garments[0]!.name}` : "";
     out.push({ layer: `under:${g.name}`, valid: !uWhy, why: uWhy || (i === 0 ? `on the skin under ${g.name}, in at its collar` : `over ${garments[i - 1]!.name}, under ${g.name}`), weight: uWhy ? 0 : (choker ? 1 : (1 - pOver)) * (i === 0 ? 1 : 0.5) });
   });
-  return out;
+  if (!o.legal) return out;
+  const legal = new Set(o.legal);
+  return out.map((x) => (!x.valid || legal.has(x.layer) ? x : { layer: x.layer, valid: false, why: `not a state this outfit allows (legalNecklaceLayers: ${o.legal!.join(", ")})`, weight: 0 }));
 }
 /** A seeded layer among the valid options (deterministic in seed), or null when the outfit has no layer at the neck. */
-export function seedNecklaceLayer(seed: unknown, spec: NecklaceSpec, garments: readonly NeckGarment[], o: { cluster?: string; drop?: number } = {}): NecklaceLayer | null {
+export function seedNecklaceLayer(seed: unknown, spec: NecklaceSpec, garments: readonly NeckGarment[], o: NecklaceLayerOpts = {}): NecklaceLayer | null {
   const opts = necklaceLayerOptions(spec, garments, o).filter((x) => x.valid && x.weight > 0);
   if (!opts.length) return null;
   const tot = opts.reduce((s, x) => s + x.weight, 0);
