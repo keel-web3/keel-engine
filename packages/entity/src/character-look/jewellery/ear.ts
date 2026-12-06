@@ -214,7 +214,7 @@ const lerpV = (a: V3, b: V3, t: number, o: V3): V3 => [a[0] + (b[0] - a[0]) * t 
 
 // ---------------------------------------------------------------- geometry (item space)
 
-const setStone = (s: StoneSpec, centre: V3, toward: V3): Part[] => {
+export const setStone = (s: StoneSpec, centre: V3, toward: V3): Part[] => {
   // a stone with its table facing +z of a local frame at `centre`; setting under it
   const f = frameOf(centre, toward, [0, 1, 0]), r = s.size / 2, out: Part[] = [];
   const rgb = STONES[s.colour].rgb;
