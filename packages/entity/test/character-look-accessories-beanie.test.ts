@@ -3,12 +3,12 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import { STAND_IN_BANDS, studioHead, HAIR_PRESETS, fitBeanie, seedBeanie, beanieKey, beanieMaterialKey, beanieHairThrough, BEANIE_KINDS, dirOf, type BeanieSpec } from "../src/character-look/accessories/index.ts";
 
-const spec = (o: Partial<BeanieSpec> = {}): BeanieSpec => ({ kind: "cuffed", knit: "rib", colour: "charcoal", circ: 0.5, cuff: 0.07, pitch: 0.005, knitT: 0.0015, slouch: 0, pom: 0, ears: "covered", lift: 0, ...o });
+const spec = (o: Partial<BeanieSpec> = {}): BeanieSpec => ({ kind: "cuffed", knit: "rib", colour: "charcoal", circ: 0.5, cuff: 0.07, pitch: 0.005, knitT: 0.003, slouch: 0, pom: 0, ears: "covered", lift: 0, ...o });
 const head = (f: "f" | "m", hair = "short") => studioHead(STAND_IN_BANDS[f], HAIR_PRESETS[hair]);
 
 test("every kind fits a head: 0 through skin, no air gap, ears do not pierce the knit", () => {
   for (const f of ["f", "m"] as const) for (const hair of ["buzz", "short", "long", "voluminous"]) for (const kind of BEANIE_KINDS) {
-    const h = head(f, hair), b = fitBeanie(spec({ kind, circ: h.bands.head * 0.9, cuff: kind === "watch" ? 0 : 0.06, slouch: kind === "slouch" ? 0.1 : 0, pom: kind === "pom" ? 0.035 : 0, ears: kind === "fisherman" ? "above" : "covered" }), h);
+    const h = head(f, hair), b = fitBeanie(spec({ kind, circ: h.bands.head * 0.9, cuff: kind === "watch" ? 0 : 0.06, slouch: kind === "slouch" ? 0.1 : 0, pom: kind === "pom" ? 0.035 : 0, ears: kind === "fisherman" ? "above" : "covered" }), h, { lod: "near" });
     for (const x of b.findings) assert.ok(x.ok, `${f} ${hair} ${kind}: ${x.rule} ${x.value} vs ${x.limit}`);
   }
 });

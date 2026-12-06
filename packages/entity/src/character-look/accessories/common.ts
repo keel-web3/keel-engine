@@ -248,7 +248,7 @@ export function fixWinding(m: MeshArrays): MeshArrays {
 /** Merge parts of one class and colour into one mesh (fewer draws), appending indices with an offset. */
 export function weld(parts: readonly MeshArrays[]): MeshArrays {
   const out = empty();
-  for (const p of parts) { const b = out.pos.length / 3; out.pos.push(...p.pos); out.nor.push(...p.nor); for (const i of p.ix) out.ix.push(i + b); }
+  for (const p of parts) { const b = out.pos.length / 3; for (let i = 0; i < p.pos.length; i++) { out.pos.push(p.pos[i]!); out.nor.push(p.nor[i]!); } for (const i of p.ix) out.ix.push(i + b); }
   return out;
 }
 /** Place an item-space mesh on a frame given by an origin and axes. */
@@ -259,7 +259,7 @@ export function onFrame(m: MeshArrays, o: V3, x: V3, y: V3, z: V3): MeshArrays {
     out.pos.push(o[0] + x[0] * px + y[0] * py + z[0] * pz, o[1] + x[1] * px + y[1] * py + z[1] * pz, o[2] + x[2] * px + y[2] * py + z[2] * pz);
     out.nor.push(x[0] * nx + y[0] * ny + z[0] * nz, x[1] * nx + y[1] * ny + z[1] * nz, x[2] * nx + y[2] * ny + z[2] * nz);
   }
-  out.ix.push(...m.ix);
+  for (const i of m.ix) out.ix.push(i);
   return out;
 }
 export const triCount = (parts: readonly { ix: readonly number[] }[]) => parts.reduce((s, p) => s + p.ix.length / 3, 0);
@@ -285,3 +285,17 @@ export function recomputeNormals(m: MeshArrays): MeshArrays {
   for (let i = 0; i < n.length; i += 3) { const l = Math.hypot(n[i]!, n[i + 1]!, n[i + 2]!) || 1; m.nor[i] = n[i]! / l; m.nor[i + 1] = n[i + 1]! / l; m.nor[i + 2] = n[i + 2]! / l; }
   return m;
 }
+
+/** Scale a mesh about the origin per axis, normals by the inverse scale (an oval cup from a round lathe). */
+export function scaleMesh(m: MeshArrays, sx: number, sy: number, sz: number): MeshArrays {
+  const out = empty();
+  for (let i = 0; i < m.pos.length; i += 3) {
+    out.pos.push(m.pos[i]! * sx, m.pos[i + 1]! * sy, m.pos[i + 2]! * sz);
+    const nx = m.nor[i]! / sx, ny = m.nor[i + 1]! / sy, nz = m.nor[i + 2]! / sz, l = Math.hypot(nx, ny, nz) || 1;
+    out.nor.push(nx / l, ny / l, nz / l);
+  }
+  for (const i of m.ix) out.ix.push(i);
+  return out;
+}
+/** A sphere-bound probe of something worn near the ear (an earring's hoop, drop or stud) in head space: jewellery supplies them. */
+export interface EarProbe { readonly side: "L" | "R"; readonly c: V3; readonly r: number; readonly site: string }
