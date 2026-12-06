@@ -43,7 +43,7 @@ export interface BeanieSpec {
 }
 /** The kinds the seed pool may draw: only a kind that has passed the critic round (7 of 10 on shape and material, both heads) ships.
  *  The others still build in the studio, they are just never seeded. Add a kind here when it passes. */
-export const BEANIE_SHIPPED: readonly BeanieKind[] = ["fisherman"];
+export const BEANIE_SHIPPED: readonly BeanieKind[] = [];
 const S = (seed: unknown, f: string) => choiceStream(seed, f);
 const KIND_W: Readonly<Record<Sex, readonly (readonly [BeanieKind, number])[]>> = {
   f: [["cuffed", 0.4], ["watch", 0.12], ["slouch", 0.14], ["fisherman", 0.12], ["pom", 0.22]],
@@ -51,10 +51,12 @@ const KIND_W: Readonly<Record<Sex, readonly (readonly [BeanieKind, number])[]>> 
 };
 const COLOUR_W: readonly (readonly [string, number])[] = [["black", 0.34], ["charcoal", 0.14], ["grey-marl", 0.1], ["cream", 0.07], ["navy", 0.09], ["burgundy", 0.05], ["forest", 0.04], ["mustard", 0.04], ["pink", 0.04], ["cobalt", 0.04], ["rust", 0.05]];
 /** A seeded beanie or null. `headCirc` (m) sizes it (the person's head band); `cold` raises the odds (weather prior, default 1). */
-export function seedBeanie(seed: unknown, ctx: { frame: Sex; headCirc: number; cluster?: Cluster; cold?: number; hasHair?: boolean }): BeanieSpec | null {
+export function seedBeanie(seed: unknown, ctx: { frame: Sex; headCirc: number; cluster?: Cluster; cold?: number; hasHair?: boolean; pool?: readonly BeanieKind[] }): BeanieSpec | null {
+  const pool = ctx.pool ?? BEANIE_SHIPPED;
+  if (pool.length === 0) return null;   // nothing has passed yet: no beanie is rolled (every draw is from its own labelled stream, so no other draw moves)
   const cl = ctx.cluster ?? "none";
   if (S(seed, "accessories.beanie").f() >= Math.min(0.95, pWear("beanie", ctx.frame, cl) * (ctx.cold ?? 1))) return null;
-  const r = S(seed, "accessories.beanie.build"), kind = pickW(r, KIND_W[ctx.frame].filter(([k]) => BEANIE_SHIPPED.includes(k)));
+  const r = S(seed, "accessories.beanie.build"), kind = pickW(r, KIND_W[ctx.frame].filter(([k]) => pool.includes(k)));
   const knit: BeanieKnit = kind === "fisherman" ? "chunky-rib" : r.f() < 0.08 ? "jersey" : r.f() < 0.15 ? "chunky-rib" : "rib";
   const stretch = 0.08 + 0.07 * r.f();
   return {
