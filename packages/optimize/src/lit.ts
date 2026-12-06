@@ -127,7 +127,9 @@ export function createStaticMerger() {
     && m.onBeforeRender === defaultHook && (m as any).onAfterRender === (Node.prototype as any).onAfterRender
     && !Array.isArray(m.material) && m.geometry.groups.length === 0 && Object.keys(m.geometry.morphAttributes).length === 0
     && m.geometry.drawRange.start === 0 && m.geometry.drawRange.count === Infinity && !!m.geometry.getAttribute("position")
-    && !(m as any).morphTargetInfluences;
+    && !(m as any).morphTargetInfluences
+    // (float attributes only: a normalized byte colour copied into the merged float array would read 255, not 1)
+    && Object.values((m.geometry as any).attributes as Record<string, Attribute>).every((a) => a.array instanceof Float32Array && a.array.length === a.count * a.itemSize);
   const undo = (g: Group) => {
     g.merged.parent?.remove(g.merged);
     for (const s of g.sources) if (s.m.layers.mask === 0) s.m.layers.mask = s.mask;

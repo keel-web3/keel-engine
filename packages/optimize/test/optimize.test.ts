@@ -117,15 +117,19 @@ test("lit: covered layers culled on a private geometry, cached per key; static m
 
   // merges: two unnamed parts of one material and transform become one draw; moving one undoes it
   const car = new Group(), a = new Mesh(geo(cylinder(0.1, 0.1, 8, 2)), mat), b = new Mesh(geo(cylinder(0.2, 0.1, 8, 2)), mat), named = new Mesh(geo(cylinder(0.3, 0.1, 8, 2)), mat);
-  named.name = "doorL"; car.add(a, b, named);
+  named.name = "doorL";
+  // a part with a normalized byte colour is never merged (its values would change in a float array)
+  const colG = geo(cylinder(0.25, 0.1, 8, 2)); colG.setAttribute("color", new Attribute(new Uint8Array(colG.getAttribute("position")!.count * 3).fill(255), 3, true));
+  const colG2 = geo(cylinder(0.26, 0.1, 8, 2)); colG2.setAttribute("color", new Attribute(new Uint8Array(colG2.getAttribute("position")!.count * 3).fill(255), 3, true));
+  car.add(a, b, named, new Mesh(colG, mat), new Mesh(colG2, mat));
   const M = createStaticMerger();
   const s = M.merge(car);
-  assert.deepEqual(s, { before: 3, after: 2, groups: 1 });
-  assert.equal(a.layers.mask, 0); assert.equal(car.children.length, 4);
+  assert.deepEqual(s, { before: 5, after: 4, groups: 1 });
+  assert.equal(a.layers.mask, 0); assert.equal(car.children.length, 6);
   M.verify(); assert.equal(M.stats.groups, 1);
   // a caster layer enabled on the sources (a shadow system's traversal) moves to the merged draw; the sources stay hidden
   a.layers.enable(3); b.layers.enable(3); M.verify();
   assert.equal(M.stats.groups, 1); assert.equal(a.layers.mask, 0); assert.ok(car.children.some((c) => (c.userData as any).keelMerged && c.layers.isEnabled(3)));
   a.position.x = 1; a.updateMatrix(); M.verify();
-  assert.equal(M.stats.groups, 0); assert.equal(M.stats.undone, 1); assert.notEqual(a.layers.mask, 0); assert.equal(car.children.length, 3);
+  assert.equal(M.stats.groups, 0); assert.equal(M.stats.undone, 1); assert.notEqual(a.layers.mask, 0); assert.equal(car.children.length, 5);
 });
