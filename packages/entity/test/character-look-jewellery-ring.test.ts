@@ -31,9 +31,9 @@ test("fit: inner radius is the finger's with an ease, ring between the knuckles,
   const a = fits[0]!, b = fits[1]!;
   assert.ok(Math.abs((a.s + ringWidth(a.spec) / 2 + 0.0003) - (b.s - ringWidth(b.spec) / 2)) < 1e-9, "stacked rings on one finger do not overlap");
 });
-test("a row wider than the bone fails between-knuckles; parts build with finite vertices", () => {
+test("an over-wide row is clamped to the bone; parts build with finite vertices", () => {
   const wide = fitRings([band({ width: 0.016, bands: 3 })], hands);
-  assert.ok(failed(diagnoseRings(wide, hands)).some((f) => f.rule === "ring.between-knuckles"));
+  assert.ok(wide[0]!.fits && failed(diagnoseRings(wide, hands)).length === 0, "an over-wide row is clamped to the bone, so it fits");
   for (const kind of ["band", "signet", "stone", "eternity"] as const) {
     const sp = band({ kind, face: kind === "signet" ? { along: 0.012, across: 0.01, raised: 0.0015, oval: true } : null, stone: kind === "stone" || kind === "eternity" ? { kind: "round", colour: "diamond", size: kind === "stone" ? 0.005 : 0.0016, setting: "prong" } : null });
     const parts = ringParts(fitRings([sp], hands)[0]!);
@@ -53,4 +53,13 @@ test("neighbour clearance and grip shell are measured per pose", () => {
   assert.ok(ok.ok && !bad.ok);
   const shell = diagnoseRings(fits, hands, { poses: [mk(0.03)], shells: [{ name: "wheel", sd: () => -0.0005 }] }).find((f) => f.rule === "ring.clear-of-grip")!;
   assert.ok(shell.ok);
+});
+
+test("a base ring sits at 60% of its bone from the joint, bands and faces are capped to the bone and the finger", () => {
+  const fits = fitRings([band({ width: 0.03 }), band({ finger: "index", kind: "signet", face: { along: 0.03, across: 0.03, raised: 0.0015, oval: false } })], hands);
+  const f = fits[0]!;
+  assert.ok(Math.abs(f.s - 0.6 * f.segLen) < 1e-6, `${f.s} vs ${0.6 * f.segLen}`);
+  assert.ok(ringWidth(f.spec) <= 0.6 * f.segLen + 1e-9);
+  const sg = fits[1]!.spec;
+  assert.ok(sg.face!.across <= 1.8 * hands.L.fingers.index.r + 1e-9 && sg.face!.along <= 0.6 * fits[1]!.segLen + 1e-9);
 });

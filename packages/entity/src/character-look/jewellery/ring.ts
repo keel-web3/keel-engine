@@ -58,7 +58,7 @@ export const ringMaterialKey = (r: readonly RingSpec[]): string => fnv1a32(canon
 
 /** Segment a station sits on (a thumb's proximal phalanx is its second bone) and where along it (fraction of the bone). */
 export const stationOf = (finger: FingerName, station: RingStation): { seg: 0 | 1; frac: number } =>
-  finger === "thumb" ? { seg: 1, frac: 0.5 } : station === "midi" ? { seg: 1, frac: 0.5 } : { seg: 0, frac: 0.5 };
+  finger === "thumb" ? { seg: 1, frac: 0.5 } : station === "midi" ? { seg: 1, frac: 0.5 } : { seg: 0, frac: 0.6 };
 /** The finger's radius at a segment, against its capsule radius (the middle phalanx is the slimmer). */
 const TAPER = { base: 1.0, midi: 0.92, thumb: 0.96 } as const;
 export const radiusAt = (f: FingerData, finger: FingerName, station: RingStation): number => f.r * (finger === "thumb" ? TAPER.thumb : station === "midi" ? TAPER.midi : TAPER.base);
@@ -109,7 +109,7 @@ export function seedRings(seed: unknown, ctx: { frame: Sex; age?: number; cluste
         ? [["signet", cluster === "traditional" ? 0.38 : 0.2], ["band", 0.45], ["stone", 0.06], ["eternity", 0.02]] as const
         : [["band", cluster === "minimal" ? 0.75 : 0.45], ["stone", 0.28], ["signet", 0.08], ["eternity", 0.12]] as const);
       const heavy = frame === "m" || cluster === "alt-punk" || cluster === "maximalist";
-      const width = kind === "signet" ? 0.005 + 0.004 * st.f() : heavy ? 0.003 + 0.005 * st.f() : 0.0015 + 0.0028 * st.f();
+      const width = kind === "signet" ? (frame === "m" ? 0.005 + 0.004 * st.f() : 0.004 + 0.002 * st.f()) : heavy ? (frame === "m" ? 0.003 + 0.005 * st.f() : 0.003 + 0.0025 * st.f()) : 0.0015 + 0.0028 * st.f();
       const thick = (heavy ? 0.0017 : 0.0012) + 0.0007 * st.f();
       const profile: RingProfile = pickW(st, [["flat", 0.35], ["comfort", 0.3], ["dome", 0.25], ["knife", 0.1]] as const);
       const stone: StoneSpec | null = kind === "stone" || kind === "eternity"
@@ -147,6 +147,8 @@ export interface RingFit {
   readonly fits: boolean;
 }
 const GAP = 0.0003, KNUCKLE = 0.0015;
+/** a band (or a stack's row) is never wider than this share of its bone */
+export const MAX_BAND_OF_BONE = 0.6;
 
 /** The width a ring takes along its finger. */
 export const ringWidth = (s: RingSpec): number => s.bands * s.width + (s.bands - 1) * GAP;
@@ -161,19 +163,29 @@ export type SkinSection = (side: "L" | "R", finger: FingerName, seg: 0 | 1, s: n
 export function fitRings(specs: readonly RingSpec[], hands: Readonly<Record<"L" | "R", HandData>>, skin?: SkinSection): RingFit[] {
   const out: RingFit[] = [], groups = new Map<string, RingSpec[]>();
   for (const sp of specs) { const k = `${sp.side}.${sp.finger}.${sp.station}`; (groups.get(k) ?? groups.set(k, []).get(k)!).push(sp); }
+  const clamped = new Map<RingSpec, RingSpec>();
   for (const g of groups.values()) {
-    const sp0 = g[0]!, hand = hands[sp0.side], fd = hand.fingers[sp0.finger], { seg } = stationOf(sp0.finger, sp0.station), segLen = fd.lens[seg];
-    const widths = g.map(ringWidth), total = widths.reduce((a, b) => a + b, 0) + (g.length - 1) * GAP;
+    const sp0 = g[0]!, hand = hands[sp0.side], fd = hand.fingers[sp0.finger], { seg, frac } = stationOf(sp0.finger, sp0.station), segLen = fd.lens[seg];
+    const capW = MAX_BAND_OF_BONE * segLen, capFace = (r: number) => ({ across: 1.8 * r, along: capW });
+    // bands never wider than 60% of the bone (a stack's whole row too), a signet's face no wider than the finger
+    const gs = g.map((sp) => {
+      const w = Math.min(sp.width, capW / sp.bands - (sp.bands - 1) * GAP / sp.bands);
+      const f = sp.face ? { ...sp.face, across: Math.min(sp.face.across, capFace(radiusAt(fd, sp0.finger, sp0.station)).across), along: Math.min(sp.face.along, capFace(0).along) } : null;
+      const c = { ...sp, width: +w.toFixed(5), face: f };
+      clamped.set(sp, c);
+      return c;
+    });
+    const widths = gs.map(ringWidth), total = widths.reduce((a, b) => a + b, 0) + (g.length - 1) * GAP;
     const room = segLen - 2 * KNUCKLE;
-    // centred, or against the knuckle's near side if the row is wider than the room
-    let x = Math.max(KNUCKLE, segLen / 2 - total / 2);
-    g.forEach((sp, i) => {
+    // centred at `frac` of the bone from the proximal joint (clear of the knuckle's bulge), kept between the knuckles
+    let x = Math.min(Math.max(KNUCKLE, segLen * frac - total / 2), Math.max(KNUCKLE, segLen - KNUCKLE - total));
+    gs.forEach((sp, i) => {
       const w = widths[i]!, cap = radiusAt(fd, sp0.finger, sp0.station), m = skin?.(sp.side, sp.finger, seg, x + w / 2, w, fd.r) ?? null, fr = m ? Math.min(Math.max(m.r, cap * 0.7), cap * 1.5) : cap, rIn = fr * (1.012 + 0.06 * sp.ease);
       out.push({ spec: sp, seg, s: x + w / 2, rIn, rOut: rIn + sp.thick, fingerR: fr, cy: m?.cy ?? 0, cz: m?.cz ?? 0, total: w, segLen, fits: total <= room + 1e-9 });
       x += w + GAP;
     });
   }
-  return specs.map((sp) => out.find((f) => f.spec === sp)!);
+  return specs.map((sp) => out.find((f) => f.spec === clamped.get(sp))!);
 }
 
 // ---------------------------------------------------------------- geometry (segment space)
