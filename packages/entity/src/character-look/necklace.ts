@@ -200,12 +200,18 @@ export class ChainSim {
   private readonly contact: Uint8Array;
   private readonly gravity: V3;
   private readonly iterations: number;
-  /** frozen rest (after freeze()): positions, contact planes (surface point + normal), tether reach, friction */
   /** frozen rest (after freeze()): positions, up to CONTACTS contacts per node (kind 1 plane: point + normal; 2 sphere:
    *  centre + radius), tether reach, friction */
   private frozen: { rest: Float64Array; ck: Uint8Array; cp: Float64Array; cn: Float64Array; cr: Float64Array; reach: Float64Array; fs: Float64Array; fk: Float64Array } | null = null;
 
-  constructor(readonly spec: NecklaceSpec, readonly shell: ChainShell, readonly neck: NeckLandmarks, readonly opts: ChainSimOptions) {
+  readonly spec: NecklaceSpec;
+  readonly shell: ChainShell;
+  readonly neck: NeckLandmarks;
+  readonly opts: ChainSimOptions;
+
+  // (fields declared, not constructor parameter properties: node's strip-types mode runs this file as is)
+  constructor(spec: NecklaceSpec, shell: ChainShell, neck: NeckLandmarks, opts: ChainSimOptions) {
+    this.spec = spec; this.shell = shell; this.neck = neck; this.opts = opts;
     this.n = Math.max(32, opts.nodes ?? Math.round(spec.length / 0.007));
     this.rest = spec.length / this.n;
     this.radius = spec.gauge / 2;
