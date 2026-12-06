@@ -13,6 +13,7 @@ import {
 } from "./geom.ts";
 import { JEWELLERY_METALS, STONES, GRAMS, type JewelleryMetal, type StoneName } from "./materials.ts";
 import { AGE_BANDS, ageBandOf, EAR_KIND_W, LOBE_HOLES, METAL_W, P_CARTILAGE, P_CARTILAGE_BASIS, P_LOBE_PIERCED, P_MATCHED_PAIR, pickW, seedAge, type AgeBand, type Sex } from "./priors.ts";
+import type { Cluster, SitePick } from "./style.ts";
 import { OWNER, finding, type JewelleryFinding } from "./diagnose.ts";
 
 // ---------------------------------------------------------------- primitives
@@ -92,15 +93,31 @@ export interface EarSeedCtx { readonly frame: Sex; /** years; absent: drawn from
 const S = (seed: unknown, f: string) => choiceStream(seed, f);
 const between = (r: ReturnType<typeof S>, [a, b]: Range) => +(a + (b - a) * r.f()).toFixed(5);
 
-function seedItem(seed: unknown, key: string, frame: Sex, age: AgeBand, site: EarSiteName): EarringSpec {
+/** Earring kinds and metals by style cluster (unverified planning weights): the cluster, not the wearer's sex, sets the look. */
+export const CLUSTER_EAR_KIND: Readonly<Record<Cluster, readonly (readonly [EarringKind, number])[]>> = {
+  none: [["stud", 1]],
+  minimal: [["stud", 0.55], ["huggie", 0.25], ["hoop", 0.2]],
+  traditional: [["stud", 0.45], ["drop", 0.25], ["hoop", 0.2], ["huggie", 0.1]],
+  "alt-punk": [["stud", 0.4], ["hoop", 0.3], ["huggie", 0.2], ["climber", 0.06], ["drop", 0.04]],
+  maximalist: [["hoop", 0.28], ["drop", 0.24], ["stud", 0.2], ["huggie", 0.14], ["climber", 0.14]],
+};
+export const CLUSTER_METAL: Readonly<Record<Cluster, readonly (readonly [JewelleryMetal, number])[]>> = {
+  none: [["gold", 1]],
+  minimal: [["gold", 0.4], ["silver", 0.34], ["white-gold", 0.14], ["rose-gold", 0.12]],
+  traditional: [["gold", 0.5], ["white-gold", 0.2], ["silver", 0.2], ["platinum", 0.1]],
+  "alt-punk": [["steel", 0.34], ["silver", 0.28], ["titanium", 0.14], ["gunmetal", 0.18], ["gold", 0.06]],
+  maximalist: [["gold", 0.34], ["rose-gold", 0.2], ["silver", 0.24], ["white-gold", 0.1], ["gunmetal", 0.06], ["platinum", 0.06]],
+};
+
+function seedItem(seed: unknown, key: string, frame: Sex, age: AgeBand, site: EarSiteName, cluster?: Cluster): EarringSpec {
   const r = S(seed, `jewellery.earrings.${key}`);
   const cart = site !== "lobe1" && site !== "lobe2" && site !== "lobe3";
-  const metal = pickW(S(seed, "jewellery.metal"), METAL_W[frame].value as readonly (readonly [JewelleryMetal, number])[]);
+  const metal = pickW(S(seed, "jewellery.metal"), (cluster ? CLUSTER_METAL[cluster] : METAL_W[frame].value) as readonly (readonly [JewelleryMetal, number])[]);
   const lobe = site === "lobe1" ? "first" : site === "lobe2" || site === "lobe3" ? "stack" : "cart";
   let kind: EarringKind;
   if (cart) kind = r.f() < 0.55 ? "stud" : r.f() < 0.75 ? "huggie" : r.f() < 0.5 ? "hoop" : "stud";
   else if (lobe === "stack") kind = r.f() < 0.75 ? "stud" : r.f() < 0.5 ? "huggie" : "hoop";
-  else kind = pickW(r, EAR_KIND_W[frame].value as readonly (readonly [EarringKind, number])[]);
+  else kind = pickW(r, (cluster ? CLUSTER_EAR_KIND[cluster] : EAR_KIND_W[frame].value) as readonly (readonly [EarringKind, number])[]);
   const gr = S(seed, `jewellery.earrings.${key}.gauge`);
   const gauge = between(gr, kind === "hoop" ? [0.0008, frame === "f" ? 0.0018 : 0.0022] : kind === "huggie" ? [0.001, 0.0016] : [0.0008, 0.0014]);
   const sr = S(seed, `jewellery.earrings.${key}.size`);
@@ -122,6 +139,20 @@ function seedItem(seed: unknown, key: string, frame: Sex, age: AgeBand, site: Ea
   const ornament: Ornament = kind === "drop" ? pickW(or, [["teardrop", 0.3], ["ball", 0.18], ["bar", 0.16], ["disc", 0.12], ["star", 0.08], ["pearl", 0.16]] as const) as Ornament : "none";
   const pave = (kind === "huggie" || kind === "climber") && tr.f() < 0.5;
   return { kind, metal, size, gauge, stone: wantStone || (kind === "climber" && pave) ? { kind: cut, colour, size: stoneSize, setting } : null, ornament, pave };
+}
+
+/** The ear piercings for the ear sites a style draw picked (src/character-look/jewellery/style.ts), items drawn per site. */
+export function earFromPicks(seed: unknown, picks: readonly SitePick[], cluster: Cluster, ctx: EarSeedCtx): EarJewellery {
+  const age = ageBandOf(ctx.age ?? seedAge(S(seed, "jewellery.age")));
+  const matched = S(seed, "jewellery.earrings.pair").f() < P_MATCHED_PAIR.value;
+  const frame: Sex = cluster === "alt-punk" ? "m" : "f";   // (only the size ranges still read it: studs a little larger for alt-punk)
+  const out: { L: Piercing[]; R: Piercing[] } = { L: [], R: [] };
+  for (const p of picks) {
+    if (p.side === "C" || !(EAR_SITES as readonly string[]).includes(p.site)) continue;
+    const site = p.site as EarSiteName, base = matched ? `${site}` : `${p.side}.${site}`;
+    out[p.side].push({ site, item: seedItem(seed, base, frame, age, site, cluster) });
+  }
+  return out;
 }
 
 /** A seeded set of ear piercings and what is worn in them. Each choice draws its own stream: pinning one moves no other. */
