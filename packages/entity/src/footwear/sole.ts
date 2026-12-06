@@ -192,6 +192,8 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
       return Math.max(q.d, s + (kind === "cup" ? 0.0038 : 0.0026) + Math.max(0, q.d) * 0.5);
     };
     const pos = P.map((q) => { const dd = clear(q); return [Q[0] + n[0] * dd, q.y, Q[2] + n[2] * dd] as V3; });
+    // (the wall's pattern domain varies both round the outline and up the wall: rank 2 everywhere on it)
+    const wallPat = (p: V3): [number, number] => [0.6 * Q[0] + Q[2], p[1] + 0.8 * Q[0]];
     // the top edge tucks into the upper's outer face at its height
     const yTop = P[P.length - 1]!.y;
     const from: V3 = [Q[0] + n[0] * 0.012, yTop, Q[2] + n[2] * 0.012], to: V3 = [Q[0] - n[0] * 0.03, yTop, Q[2] - n[2] * 0.03];
@@ -202,10 +204,10 @@ export function buildSole(last: Last, featherLat: V3[], featherMed: V3[], mb: Me
       const dd = (b[0] - a[0]) * n[0] + (b[2] - a[2]) * n[2], dy = b[1] - a[1];
       const l = Math.sqrt(dd * dd + dy * dy) || 1;
       const nn = unit(add(scl(n, dy / l), [0, -dd / l, 0]));
-      ids.push(mb.v(pos[k]!, k === 0 ? unit(add(nn, [0, -1, 0])) : nn, P[k]!.mat, P[k]!.slot, [Q[0], Q[2]], P[k]!.seam ?? [99, 0, 0, 0]));
+      ids.push(mb.v(pos[k]!, k === 0 ? unit(add(nn, [0, -1, 0])) : nn, P[k]!.mat, P[k]!.slot, wallPat(pos[k]!), P[k]!.seam ?? [99, 0, 0, 0]));
     }
     const last2 = P[P.length - 1]!;
-    ids.push(mb.v(tuck, unit(add(n, [0, 1.2, 0])), last2.mat, last2.slot, [Q[0], Q[2]], [99, 0, 0, 0]));
+    ids.push(mb.v(tuck, unit(add(n, [0, 1.2, 0])), last2.mat, last2.slot, wallPat(tuck), [99, 0, 0, 0]));
     return ids;
   };
   const ringsL = lat.map((_, i) => ring(lat, i, 1));
@@ -397,7 +399,8 @@ function buildLugs(lat: V3[], med: V3[], bottom: (z: number) => number, zBreast:
     }
   };
   const zA = lat[0]![2] + 0.007, zB = lat[lat.length - 1]![2] - 0.006;
-  const pitch = 0.0125;
+  // (a platform's deeper lugs pack tighter and the edge blocks run flush to the wall: a tread band, not a row of teeth)
+  const plat = LUG > 0.005, pitch = plat ? 0.0105 : 0.0125, barZ = plat ? 0.0042 : 0.0032, edgeH = plat ? 0.005 : 0.0042, edgeIn = plat ? 0.0054 : 0.0058;
   for (let z = zA; z <= zB; z += pitch) {
     if (z > zBreast - 0.004 && z < crease - 0.016) continue;
     const [xl, xm] = halfAt(z);
@@ -409,8 +412,8 @@ function buildLugs(lat: V3[], med: V3[], bottom: (z: number) => number, zBreast:
     for (const sg of [1, -1]) {
       const ax: V3 = [Math.cos(ang) * sg, 0, -Math.sin(ang)], az: V3 = [Math.sin(ang) * sg, 0, Math.cos(ang)];
       const cx = (xl + xm) / 2 + sg * w * 0.17;
-      box([cx, y, z], unit(ax), unit(az), w * 0.13, 0.0032);
-      box([sg > 0 ? xl - 0.0058 : xm + 0.0058, y, z + 0.004], [1, 0, 0], [0, 0, 1], 0.0042, 0.0042);
+      box([cx, y, z], unit(ax), unit(az), w * 0.13, barZ);
+      box([sg > 0 ? xl - edgeIn : xm + edgeIn, y, z + 0.004], [1, 0, 0], [0, 0, 1], edgeH, edgeH);
     }
   }
 }

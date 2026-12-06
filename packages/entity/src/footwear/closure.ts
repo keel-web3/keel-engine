@@ -139,7 +139,7 @@ export function buildClosure(last: Last, d: Design, mb: MeshBuilder, tongueOff?:
   if (kind === "maryjane") {
     // one strap over the open instep, from the medial topline (angle pi + .2) to the lateral (-.2), the buckle outside
     // (the plane stands on the instep's normal, tilted forward: a back-leaning plane runs up into the leg tube)
-    const z = zAt(0.47), w = 0.0125 * (L / 0.25);
+    const z = zAt(0.47), w = 0.016 * (L / 0.25);
     // (over the open instep it lies on the foot; where it crosses the quarters, on the leather)
     const yTop = d.collarY(1.6);
     const P = strapPath(last, across(z, 0.5), PI + 0.18, -0.12, AN, (q) => 0.001 + (STRAP.shell - 0.001) * smoothstep((yTop + 0.002 - q[1]) / 0.004));

@@ -188,8 +188,8 @@ void main() {
     float fd = detailFade(0.0045);
     float s = fract(p.y / 0.0045);
     float line = smoothstep(0.07, 0.0, min(s, 1.0 - s));
-    cav += line * 0.5 * fd; H -= line * 0.0001 * fd;
-    alb *= 0.9 + 0.2 * fh(vec2(floor(p.y / 0.0045), 3.0));
+    cav += line * 0.3 * fd; H -= line * 0.0001 * fd;
+    alb *= 0.96 + 0.08 * fh(vec2(floor(p.y / 0.0045), 3.0));
     rough = 0.45;
   } else if (matId > 11.5) {
     // the leather sole: tan, smooth, a waist burnish
