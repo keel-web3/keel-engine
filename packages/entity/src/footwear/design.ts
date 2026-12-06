@@ -65,6 +65,25 @@ export function designFor(last: Last): Design {
   const zAt = (t: number) => -back + t * L;
   const [, zc, , rz] = last.leg(0);
   const legFront = zc + rz;
+  if (g.closure === "maryjane") {
+    // a mary-jane on any closed last: the topline cut low round an open instep (the vamp over the toes and the
+    // metatarsals, a heel counter behind), bound at its edge; one buckled strap crosses the instep (details.ts closures)
+    const collarK: [number, number][] = [[0, -0.011], [0.6, -0.017], [1.3, -0.029], [1.9, -0.034], [2.5, -0.035], [3.1416, -0.033]];
+    const panels: Panel[] = [
+      { name: "binding", layer: 1, mat: MAT.leather, slot: S.accent, rows: 1, stitchSide: 1,
+        sd: (h) => (h.seg === 0 ? 0.0055 - h.sTop : -1), along: (h) => h.su },
+      { name: "backstay", layer: 1, mat: MAT.leather, slot: S.overlay, rows: 2, stitchSide: 1,
+        sd: (h) => (h.p[2] < zc - 0.3 * rz ? 0.0065 - Math.abs(h.p[0]) : -1), along: (h) => h.p[1] },
+      { name: "toecap", layer: 1, mat: MAT.leather, slot: S.overlay, rows: 1, stitchSide: 1,
+        sd: (h) => h.p[2] - (zAt(0.84) + 0.02 * (h.p[0] / 0.045) * (h.p[0] / 0.045)), along: (h) => h.p[0] * h.side + h.hb },
+    ];
+    return {
+      laced: false, gap: 0, zThroat: legFront, panels, rows: 34, maxBend: 0.6, upperMat: MAT.leather,
+      collarY: (th) => spline(collarK, th),
+      thickness: () => 0.0022,
+      lining: () => 0,
+    };
+  }
   if (g.program === "sneaker") {
     const gap = 0.0105 * (L / 0.25);
     const zThroat = zAt(0.69);

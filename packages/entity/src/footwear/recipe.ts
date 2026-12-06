@@ -21,6 +21,13 @@ export const SOLE_OF: Readonly<Record<ProgramId, SoleKind>> = {
 export type UpperMaterial = "leather" | "suede" | "canvas" | "rubber" | "patent";
 export const UPPER_MATERIALS: readonly UpperMaterial[] = ["leather", "suede", "canvas", "rubber", "patent"];
 export type ToeShape = "round" | "almond" | "square";
+/** How a closed shoe fastens (SYSTEM.md 9.y). Absent: the program's own (laces on the laced programs, the blockboot's
+ *  zip, the Chelsea's gores). "lace" on a laced program is that default; "strap" lays flat hook-and-loop straps across
+ *  the opening (the tongue stays, the laces and eyelets go); "buckle" the same straps each through a metal buckle on the
+ *  lateral side; "maryjane" cuts the upper low round an open instep with one buckled strap across it. Open programs
+ *  ignore it (their straps are the program). */
+export type Closure = "lace" | "strap" | "buckle" | "maryjane";
+export const CLOSURE_KINDS: readonly Closure[] = ["lace", "strap", "buckle", "maryjane"];
 export type RGB = readonly [number, number, number];
 /** The style families of pairing/costume/research/STYLE.md. */
 export type Family = "STREET" | "SYNTH" | "NIGHT" | "TECH" | "WORK" | "GLAM" | "TAILOR";
@@ -38,6 +45,8 @@ export interface ShoeGeometry {
   readonly spring: number;
   /** lace pairs (laced programs) */
   readonly eyelets: number;
+  /** the fastening (absent: the program's own; see Closure) */
+  readonly closure?: Closure;
 }
 
 /** Colour slots the shader reads (uniform array; the mesh stores only the slot index). */
@@ -274,5 +283,6 @@ export function footwearOf(seed: unknown, c: FootwearChoices = {}): FootwearReci
 /** The geometry part of a recipe as a fixed-order text (the canonical build's cache key, with the engine lock). */
 export function geometryKey(g: ShoeGeometry): string {
   const n = (v: number) => (Math.round(v * 1e6) / 1e6).toFixed(6);
-  return [g.program, g.toe, n(g.heel), n(g.sole), n(g.shaft), n(g.spring), g.eyelets].join("|");
+  // (a closure joins the key only when given, so every key built before closures stays the same)
+  return [g.program, g.toe, n(g.heel), n(g.sole), n(g.shaft), n(g.spring), g.eyelets, ...(g.closure ? [g.closure] : [])].join("|");
 }

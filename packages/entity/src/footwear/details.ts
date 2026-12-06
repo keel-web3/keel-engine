@@ -7,6 +7,7 @@ import { add, cross, dot, len, lerp3, resample, scl, smooth, sub, traceCurve, un
 import { SLOT, type Design } from "./design.ts";
 import { MAT, type MeshBuilder } from "./mesh.ts";
 import type { UpperInfo } from "./upper.ts";
+import { buildClosure } from "./closure.ts";
 
 const PI = Math.PI;
 
@@ -94,19 +95,26 @@ function drape(last: Last, pts: readonly V3[], off: (k: number, chordOff: number
 }
 
 export function buildDetails(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
-  const prog = last.g.program;
+  const prog = last.g.program, cl = last.g.closure;
+  // a mary-jane is its own low-cut pattern on any closed last: none of the program's own parts, only its strap
+  if (cl === "maryjane") { buildClosure(last, d, mb); return; }
   if (d.laced) {
-    sneaker(last, d, up, mb);
+    // straps or buckles in place of the laces: the tongue stays under them
+    const strapped = cl === "strap" || cl === "buckle";
+    const lacing = sneaker(last, d, up, mb, !strapped);
     // a webbing pull loop at the back of a high collar
     if (prog === "hightop" || prog === "combat") pullTab(last, d, mb, 0, 0.013, 0.014, 0.0058, 0.0024);
+    if (strapped) buildClosure(last, d, mb, lacing.tongueOff, lacing.eyes);
+    return;
   } else if (prog === "chelsea") chelsea(last, d, mb);
   else if (prog === "blockboot") { pullTab(last, d, mb, 0, 0.011, 0.01); zipPull(last, d, mb); }
   else if (prog === "driver") driver(last, d, up, mb);
   // slip-on, loafer: the pattern is the whole shoe
+  buildClosure(last, d, mb);
 }
 
 // ------------------------------------------------------------------------------------------------ sneaker
-function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
+function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder, laces = true): { tongueOff: (p: V3) => number; eyes: { c: V3; n: V3 }[][] } {
   const V = up.grid[0]![0]!.length - 1, g = last.g;
   // --- the lacing edges (outer face, top row of the eyestay columns), throat -> collar
   const edge = (h: number) => {
@@ -134,11 +142,12 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
   }
   // a runner's lace loops are webbing in the overlay's colour; the rest are metal eyelets
   const runner = g.program === "runner";
-  for (const side of eyes) for (const e of side) torus(mb, e.c, e.n, runner ? 0.0017 : 0.0019, runner ? 0.0008 : 0.00062, runner ? MAT.textile : MAT.metal, runner ? SLOT.overlay : SLOT.metal);
+  if (laces) for (const side of eyes) for (const e of side) torus(mb, e.c, e.n, runner ? 0.0017 : 0.0019, runner ? 0.0008 : 0.00062, runner ? MAT.textile : MAT.metal, runner ? SLOT.overlay : SLOT.metal);
 
   // --- the tongue: up the centre line from under the vamp past the collar's front, padded, leaning off the shin
   const throat = last.project([0, last.floor + last.bed(d.zThroat) + 0.04, d.zThroat - 0.008]);
-  const yTop = d.collarY(PI) + 0.013;
+  // (under straps the tongue stops just over the collar: no laces to tie over it)
+  const yTop = d.collarY(PI) + (laces ? 0.013 : 0.005);
   const cl = traceCurve(last, (p) => p[0], throat, [0, 0.5, -1], 0.002, (q, i) => q[1] > yTop || i > 70, 400);
   const C = resample(cl, Math.max(8, Math.round(28 * mb.res.along)));
   const tl = C.length - 1;
@@ -186,6 +195,7 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
     return 0.0004 + 0.006 * smooth((v - 0.62) / 0.38) + 0.0011 + (0.0017 + 0.0016 * smooth((v - 0.55) / 0.35)) * (1 - xn * xn) * smooth(v / 0.25);
   };
 
+  if (!laces) return { tongueOff, eyes };
   // --- the laces: a bar across the throat pair, then criss-cross to the top pair, a bow on the top
   const LW = 0.0062, LT = 0.0011;
   const laceSeg = (A: { c: V3; n: V3 }, B: { c: V3; n: V3 }, over: number) => {
@@ -233,6 +243,7 @@ function sneaker(last: Last, d: Design, up: UpperInfo, mb: MeshBuilder): void {
     const aEnd = ta.path[ta.path.length - 1]!, aDir = unit(sub(aEnd, ta.path[ta.path.length - 2]!));
     sweep(mb, [aEnd, add(aEnd, scl(aDir, 0.011))], [ta.ups[ta.ups.length - 1]!, ta.ups[ta.ups.length - 1]!], () => 0.0026, () => 0.0026, MAT.metal, SLOT.lace, true);
   }
+  return { tongueOff, eyes };
 }
 
 // ------------------------------------------------------------------------------------------------ chelsea

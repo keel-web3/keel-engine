@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   bindShoe, buildShoe, OPEN_PROGRAMS, openFootCheck, FOOT_MEAN, footPokeThrough, footwearOf, FootwearStage, fitAnatomyFoot, geometryKey, PROGRAMS, rigidApply, rigidMul, rotateAbout, scaleFoot, skinShoe, IDENTITY,
-  RES, type ProgramId, type ShoeMesh,
+  RES, CLOSURE_KINDS, MAT, upperSoleLap, type ProgramId, type ShoeGeometry, type ShoeMesh,
 } from "@keel-engine/entity/footwear";
 import { sha256 } from "../src/wardrobe/sha256.ts";
 
@@ -19,6 +19,8 @@ const hashMesh = (m: ShoeMesh) => {
 };
 const progs = Object.keys(PROGRAMS) as ProgramId[];
 const closed = progs.filter((p) => !OPEN_PROGRAMS.has(p));
+/** the closed lasts Her's seeded pool builds on (SKYWAY footwear.ts poolProgram) */
+const POOL_LASTS: ProgramId[] = ["sneaker", "hightop", "blockboot", "combat"];
 
 test("every program builds byte-identically twice", () => {
   for (const p of progs) {
@@ -213,34 +215,59 @@ test("open programs: the straps clear a foot inside the last, the foot stands on
   }
 });
 
-test("the upper laps the sole all the way round: the upper starts >= 1 mm under the sole's top, every closed last (pool soles 4-8 cm too)", () => {
-  // Per 1 cm station along the shoe and per side: where the upper (any upper panel: not the sole's slots, the lining or
-  // the small parts) begins, against the top of the sole there (outsole, edge / welt, cup). A gap between them is a
-  // line of daylight through the shoe in a side view (the film's Chelsea, b6.5 diagnose: the upper began 1.2 mm over
-  // the welt's ledge).
-  const SOLE = new Set([3, 4, 9]), UPPER = new Set([0, 1, 2]);   // design.ts SLOT: cup, outsole, edge; upper, overlay, accent
-  const lasts: [string, ProgramId, Partial<import("@keel-engine/entity/footwear").ShoeGeometry>, number][] = [];
+test("the upper laps the sole all the way round: the upper starts >= 1 mm under the sole's top, every closed last (pool soles 4-8 cm, every closure, too)", () => {
+  // Per 1 cm station along the shoe and per side: where the upper's shell begins, against the top of the sole there
+  // (check.ts upperSoleLap). A gap between them is a line of daylight through the shoe in a side view (the film's
+  // Chelsea, b6.5 diagnose: the upper began 1.2 mm over the welt's ledge).
+  const lasts: [string, ProgramId, Partial<ShoeGeometry>, number][] = [];
   for (const p of closed) lasts.push([p, p, {}, 1]);
-  // the seeded pool's platform fronts (footwear-pool.ts soleFront 4-8 cm) on the pool's closed programs, and a long foot
-  for (const sole of [0.04, 0.08]) for (const p of ["sneaker", "blockboot"] as ProgramId[]) lasts.push([`${p} sole ${sole}`, p, { sole, heel: sole + 0.03 }, 1]);
+  // Her's seeded pool (SYSTEM.md 9.y): the platform fronts 4 and 8 cm at the flattest and the steepest pitch, on every
+  // last the pool uses, with every closure
+  for (const sole of [0.04, 0.08]) for (const pitch of [0.009, 0.05]) for (const p of POOL_LASTS) for (const closure of CLOSURE_KINDS)
+    lasts.push([`${p} ${closure} sole ${sole} pitch ${pitch}`, p, { sole, heel: sole + pitch, closure, ...(closure === "maryjane" ? { shaft: -0.024 } : {}) }, 1]);
   lasts.push(["chelsea long foot", "chelsea", {}, 1.08]);
   for (const [name, p, over, k] of lasts) {
-    const s = buildShoe(scaleFoot(FOOT_MEAN, k), { ...PROGRAMS[p], ...over }, RES[1]), m = s.mesh, n = m.positions.length / 3;
-    let z0 = Infinity, z1 = -Infinity;
-    for (let i = 0; i < n; i++) { z0 = Math.min(z0, m.positions[i * 3 + 2]!); z1 = Math.max(z1, m.positions[i * 3 + 2]!); }
-    let worst = -Infinity, at = "";
-    for (let z = z0 + 0.015; z < z1 - 0.015; z += 0.01) for (const side of [1, -1]) {
-      let up = Infinity, top = -Infinity, cx = 0, cn = 0;
-      for (let i = 0; i < n; i++) if (Math.abs(m.positions[i * 3 + 2]! - z) < 0.004) { cx += m.positions[i * 3]!; cn++; }
-      cx /= cn || 1;
-      for (let i = 0; i < n; i++) {
-        const x = m.positions[i * 3]!, y = m.positions[i * 3 + 1]!;
-        if (Math.abs(m.positions[i * 3 + 2]! - z) >= 0.004 || (x - cx) * side <= 0.005) continue;
-        if (UPPER.has(m.slot[i]!)) up = Math.min(up, y); else if (SOLE.has(m.slot[i]!)) top = Math.max(top, y);
-      }
-      if (up === Infinity || top === -Infinity) continue;
-      if (up - (top - 0.001) > worst) { worst = up - (top - 0.001); at = `z ${(z * 100).toFixed(0)} cm side ${side}: upper from ${((up - s.stance.floor) * 1000).toFixed(1)} mm, sole top ${((top - s.stance.floor) * 1000).toFixed(1)} mm`; }
-    }
-    assert.ok(worst <= 1e-9, `${name}: ${at}`);
+    const s = buildShoe(scaleFoot(FOOT_MEAN, k), { ...PROGRAMS[p], ...over }, RES[1]);
+    const r = upperSoleLap(s.mesh, s.stance.floor);
+    assert.ok(r.stations > 20, `${name}: ${r.stations} stations measured`);
+    assert.ok(r.worst <= 1e-9, `${name}: ${r.at}`);
   }
+});
+
+test("closures (9.y): straps and buckles replace the laces, a mary-jane is cut low with one buckled strap, every strap lies on the shoe", () => {
+  const MATS = (m: ShoeMesh, mat: number) => { let c = 0; for (let i = 0; i < m.mat.length; i++) if (m.mat[i] === mat) c++; return c; };
+  for (const p of POOL_LASTS) {
+    for (const closure of ["strap", "buckle", "maryjane"] as const) {
+      const g: ShoeGeometry = { ...PROGRAMS[p], sole: 0.06, heel: 0.08, closure, ...(closure === "maryjane" ? { shaft: -0.024 } : {}) };
+      const a = buildShoe(FOOT_MEAN, g, RES[1]), b = buildShoe(FOOT_MEAN, g, RES[1]), m = a.mesh, n = m.positions.length / 3;
+      assert.equal(hashMesh(m), hashMesh(b.mesh), `${p} ${closure}: byte-identical twice`);
+      assert.notEqual(geometryKey(g), geometryKey({ ...g, closure: undefined }), `${p} ${closure}: the closure is in the key`);
+      // no laces on a strapped shoe; a metal frame on every buckled one (more metal than the plain shoe)
+      assert.equal(MATS(m, MAT.lace), 0, `${p} ${closure}: no laces`);
+      if (closure !== "strap") assert.ok(MATS(m, MAT.metal) >= 60, `${p} ${closure}: a buckle frame`);
+      else if (PROGRAMS[p].eyelets) assert.equal(MATS(m, MAT.metal), 0, `${p} strap: no eyelets`);
+      // the straps (accent leather that is not a panel of the upper) lie on the shoe: outside the last, within 1.4 cm
+      const L = a.last;
+      let straps = 0, worstIn = 0, worstOut = 0;
+      for (let i = 0; i < n; i++) {
+        if (m.slot[i] !== 2 || m.mat[i] !== MAT.leather || m.psd[i * 8]! > -60) continue;
+        straps++;
+        const d = L.f(m.positions[i * 3]!, m.positions[i * 3 + 1]!, m.positions[i * 3 + 2]!);
+        worstIn = Math.min(worstIn, d); worstOut = Math.max(worstOut, d);
+      }
+      assert.ok(straps > 100, `${p} ${closure}: straps built (${straps})`);
+      assert.ok(worstIn > -0.0005, `${p} ${closure}: a strap inside the last (${(worstIn * 1000).toFixed(1)} mm)`);
+      assert.ok(worstOut < 0.014, `${p} ${closure}: a strap floating off the shoe (${(worstOut * 1000).toFixed(1)} mm)`);
+      // the shoe still stands on its floor
+      let low = Infinity; for (let i = 0; i < n; i++) low = Math.min(low, m.positions[i * 3 + 1]!);
+      assert.ok(low - a.stance.floor > -0.0005, `${p} ${closure}: nothing under the floor`);
+      if (closure === "maryjane") {
+        // cut low: the topline stays under the ankle all round and the instep is open (lower than the laced shoe's collar)
+        const top = Math.max(...a.stance.collar.map((c) => c[1]));
+        assert.ok(top < -0.006, `${p} mary-jane topline under the ankle (${(top * 1000).toFixed(1)} mm)`);
+      }
+    }
+  }
+  // a recipe without a closure keeps its old key (every cached shoe stays valid)
+  assert.equal(geometryKey(PROGRAMS.sneaker), "sneaker|round|0.026000|0.017000|-0.006000|0.011000|6");
 });

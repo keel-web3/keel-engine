@@ -12,7 +12,8 @@ export { fitAnatomyFoot, footClearance, type AnatomyFit, type AnatomyFootInput, 
 export { FootwearStage, meanFoot, type FittedShoe, type FootwearStageOptions, type FootwearStageStats } from "./fit.ts";
 export { BONES, IDENTITY, bindShoe, rigidApply, rigidInv, rigidMul, rotateAbout, skinShoe, type Rigid, type ShoeBind, type ShoeBone } from "./bind.ts";
 export { FOOTWEAR_GLSL, FOOTWEAR_FRAG_BODY, FOOTWEAR_FRAG_HEAD, FOOTWEAR_VERT, footwearAttributes, footwearShaders, footwearUniformValues } from "./glsl.ts";
-export { footPokeThrough, openFootCheck, type OpenCheckResult, type PokeResult } from "./check.ts";
+export { footPokeThrough, openFootCheck, upperSoleLap, type OpenCheckResult, type PokeResult } from "./check.ts";
+export { STRAP, strapPath, strapMesh, buckleFrame, type StrapPlane } from "./closure.ts";
 export * from "./barefoot.ts";
 export * from "./polish.ts";
 export * from "./barefoot-glsl.ts";

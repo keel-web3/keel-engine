@@ -23,8 +23,9 @@ export const SOLE_STYLES = ["flatform", "lug", "wedge", "stacked"] as const;
 export const CLOSURES = ["lace", "strap", "buckle", "mary-jane"] as const;
 export const POOL_MATERIALS = ["matte", "patent", "suede"] as const;
 const W = (vs: readonly string[]): Dist => ({ kind: "weighted", values: vs.map((v) => [v, 1] as const) });
-/** per-family seeded variance (the footwear generator maps these onto KEEL footwear geometry and look) */
-const VARIANCE: Record<string, { style: readonly string[]; closure: readonly string[]; material: readonly string[] }> = {
+/** per-family seeded variance (the footwear generator maps these onto KEEL footwear geometry and look; SKYWAY
+ *  footwear.ts herShoeOf draws within it) */
+export const POOL_VARIANCE: Readonly<Record<(typeof FOOTWEAR_FAMILIES)[number], { style: readonly (typeof SOLE_STYLES)[number][]; closure: readonly (typeof CLOSURES)[number][]; material: readonly (typeof POOL_MATERIALS)[number][] }>> = {
   "normal-platform": { style: SOLE_STYLES, closure: CLOSURES, material: POOL_MATERIALS },
   "pink-platform": { style: SOLE_STYLES, closure: CLOSURES, material: POOL_MATERIALS },
   "platform-sandal": { style: ["flatform", "wedge", "stacked"], closure: ["strap", "buckle"], material: POOL_MATERIALS },
@@ -49,5 +50,5 @@ export const FOOTWEAR_POOL_PACK: Pack = {
   ],
   recipes: FOOTWEAR_FAMILIES.map((f) => recipe(N, f, O, `${TXT[f]![0]} (in Her's pool at ${HER_SHOE_POOL[f]})`, { "footwear.family": f }, { features: TXT[f]![1], tags: ["pool:her", ...TXT[f]![2]], status: "draft", rarity: { f: 0, m: 0 },
     open: ["footwear.pool.soleFront", "footwear.pool.soleStyle", "footwear.pool.closure", "footwear.pool.tint", "footwear.pool.material"],
-    bias: { "footwear.pool.soleFront": { kind: "uniform", lo: 0.04, hi: 0.08 }, "footwear.pool.soleStyle": W(VARIANCE[f]!.style), "footwear.pool.closure": W(VARIANCE[f]!.closure), "footwear.pool.tint": { kind: "uniform", lo: 0, hi: 1 }, "footwear.pool.material": W(VARIANCE[f]!.material) } })),
+    bias: { "footwear.pool.soleFront": { kind: "uniform", lo: 0.04, hi: 0.08 }, "footwear.pool.soleStyle": W(POOL_VARIANCE[f].style), "footwear.pool.closure": W(POOL_VARIANCE[f].closure), "footwear.pool.tint": { kind: "uniform", lo: 0, hi: 1 }, "footwear.pool.material": W(POOL_VARIANCE[f].material) } })),
 };
