@@ -170,7 +170,7 @@ test("standing flags are listed and carried into the issue; draft fields are nev
   const r = c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: 1, picks: {}, overrides: { "hair.style.gloss": 9.26 } });
   const e = r.issues.find((i) => i.where === "hair.style.gloss")!;
   assert.equal(e.level, "error"); assert.match(e.message, /red flag, hair: seeds above hi/);
-  assert.equal(c.primitive("wardrobe.outer.closure")!.status, "draft"); assert.equal(c.primitive("wardrobe.outer.sleeve")!.status, "draft");
+  assert.equal(c.primitive("wardrobe.outer.closure")!.status, "draft"); assert.equal(c.primitive("wardrobe.outer.sleeve")!.status, "draft"); assert.equal(c.primitive("wardrobe.outer.sleeveLen")!.status, "draft");
   assert.ok(!fitTargets(c, r.values).some((p) => p.id === "wardrobe.outer.closure"));
   assert.ok(!r.values.has("wardrobe.outer.closure"));
 });
