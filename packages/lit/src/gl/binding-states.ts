@@ -70,6 +70,7 @@ interface BindingState {
   attributeDivisors: number[];
   object: WebGLVertexArrayObject | null;
   attributes: Record<string, CachedAttribute>;
+  missingAttributes: { name: string; location: number }[];
   attributesNum?: number;
   index: AttributesAttribute | null;
 }
@@ -123,6 +124,21 @@ export function createBindingStates(gl: WebGL2RenderingContext, attributes: Attr
       if (index !== null) {
         gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, (attributes.get(index) as AttributeBuffer).buffer);
       }
+    } else {
+      // A VAO restores array pointers but not generic current values.
+      for (const { name, location } of currentState.missingAttributes) {
+        applyDefault(location, material.defaultAttributeValues?.[name]);
+      }
+    }
+  }
+
+  function applyDefault(location: number, value?: ArrayLike<number>): void {
+    if (value === undefined) return;
+    switch (value.length) {
+      case 2: gl.vertexAttrib2fv(location, value as Float32List); break;
+      case 3: gl.vertexAttrib3fv(location, value as Float32List); break;
+      case 4: gl.vertexAttrib4fv(location, value as Float32List); break;
+      default: gl.vertexAttrib1fv(location, value as Float32List);
     }
   }
 
@@ -187,6 +203,7 @@ export function createBindingStates(gl: WebGL2RenderingContext, attributes: Attr
       attributeDivisors: attributeDivisors,
       object: vao,
       attributes: {},
+      missingAttributes: [],
       index: null,
     };
   }
@@ -320,7 +337,7 @@ export function createBindingStates(gl: WebGL2RenderingContext, attributes: Attr
 
     const programAttributes = program.getAttributes();
 
-    const materialDefaultAttributeValues = material.defaultAttributeValues;
+    currentState.missingAttributes.length = 0;
 
     for (const name in programAttributes) {
       const programAttribute = programAttributes[name]!;
@@ -380,27 +397,9 @@ export function createBindingStates(gl: WebGL2RenderingContext, attributes: Attr
               integer,
             );
           }
-        } else if (materialDefaultAttributeValues !== undefined) {
-          const value = materialDefaultAttributeValues[name];
-
-          if (value !== undefined) {
-            switch (value.length) {
-              case 2:
-                gl.vertexAttrib2fv(programAttribute.location, value as Float32List);
-                break;
-
-              case 3:
-                gl.vertexAttrib3fv(programAttribute.location, value as Float32List);
-                break;
-
-              case 4:
-                gl.vertexAttrib4fv(programAttribute.location, value as Float32List);
-                break;
-
-              default:
-                gl.vertexAttrib1fv(programAttribute.location, value as Float32List);
-            }
-          }
+        } else {
+          currentState.missingAttributes.push({ name, location: programAttribute.location });
+          applyDefault(programAttribute.location, material.defaultAttributeValues?.[name]);
         }
       }
     }

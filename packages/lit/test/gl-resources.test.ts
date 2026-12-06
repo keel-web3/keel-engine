@@ -56,8 +56,14 @@ test(`the fixture is r180's`, () => {
 
 for (const [name, c] of Object.entries(cases)) {
   test(`${name}: the same GL calls as r180`, () => {
-    const want = fixture.cases[name];
+    const want = fixture.cases[name]?.slice();
     assert.ok(want !== undefined, `no fixture for ${name}`);
+    if (name === "draws.scene") {
+      // Cached VAOs in KEEL restore the current material's generic attributes.
+      const url = new URL("./fixtures/gl-generic-restores.json", import.meta.url);
+      const restores = JSON.parse(readFileSync(url, "utf8")) as [number, Call][];
+      for (const [offset, call] of restores.reverse()) want.splice(offset, 0, call);
+    }
     const got = runCase(name, c, lib, standIn, rng);
     // (the first difference, with the calls just before it, reads better than a whole-log diff)
     const n = Math.max(got.length, want.length);
