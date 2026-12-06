@@ -442,7 +442,6 @@ export function lookStages(look: CharacterLook): { material: string; nails: stri
   return {
     material: h8([look.hair, look.eyes, look.hands.polish, look.toePolish, look.makeup, e ? [e.frame, e.metal ?? null, e.lens] : null, look.headwear?.colour ?? null]),
     headwear: h8(look.headwear?.kind ?? null),
-    // (the chain sim and its mesh; its metal colour rides here too: one small mesh, rebuilt with it)
     jewellery: jewelleryStages(look.jewellery),
     nails: h8(look.hands.nails),
     eyewear: h8(e ? [e.shape, e.outline, e.rim, e.rimW, e.rimD, e.bridge, e.temple, e.wrap, e.dome, e.centre, e.sizeK, e.drop, e.hinge ?? null, e.legacy ?? null] : null),
