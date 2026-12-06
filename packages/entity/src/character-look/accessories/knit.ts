@@ -120,7 +120,7 @@ float knitH(vec4 k) {
     float heat = kHash(vec2(colI * 0.37 + 11.0, floor(vKnit.z * 0.25)));
     float colV = kHash(vec2(floor((az0 * 0.15915494 + 0.5) * Wf), 3.0));
     float fib = kHash(vec2(floor((az0 * 0.15915494 + 0.5) * Wf * 5.0), floor(vKnit.z * 4.0)));   // fibre-scale breakup
-    alb *= g * (1.0 + 0.10 * (slub - 0.5) + 0.12 * (colV - 0.5) + 0.12 * (fib - 0.5) * (0.5 + 0.5 * knitFade)) * (1.0 + uKnitB.x * 0.3 * (heat - 0.5));
+    alb *= g * (1.0 + 0.20 * (slub - 0.5) + 0.20 * (colV - 0.5) + 0.20 * (fib - 0.5) * (0.5 + 0.5 * knitFade)) * (1.0 + uKnitB.x * 0.3 * (heat - 0.5));
   }
 #endif
 `,
