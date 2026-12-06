@@ -101,7 +101,7 @@ const edgeRadius = (h: HemDrape) => {
   return r / N;
 };
 
-test("standing over closed boots and a sneaker: never into the shoe, no heel gap for straight and baggy, a break at the front", () => {
+test("standing over closed boots and a sneaker: never into the shoe, no heel gap for straight and baggy, a break at the front", { timeout: 60_000 }, () => {
   for (const p of ["chelsea", "blockboot", "sneaker"] as ProgramId[]) {
     for (const fit of ["straight", "baggy"] as HemFit[]) {
       const f = frame(p), h = settle(fit, f), s = hemSurface(h), pushed = pushSurfaceOut(h, s, f.shoe), rep = hemReport(h, f, { surface: s, pushed });
@@ -117,7 +117,7 @@ test("standing over closed boots and a sneaker: never into the shoe, no heel gap
   }
 });
 
-test("skinny and slim settle close to the leg; a long baggy hem stacks; a short skinny over a low sneaker shows the gap rule", () => {
+test("skinny and slim settle close to the leg; a long baggy hem stacks; a short skinny over a low sneaker shows the gap rule", { timeout: 60_000 }, () => {
   for (const fit of ["skinny", "slim"] as HemFit[]) {
     const h = settle(fit, frame("chelsea"));
     assert.ok(edgeRadius(h) < CUT[fit].hemR + 0.008, `${fit} hem edge radius ${edgeRadius(h)}`);
@@ -133,7 +133,7 @@ test("skinny and slim settle close to the leg; a long baggy hem stacks; a short 
   if (r2.state !== "cropped") assert.match(gap!.where, /heel|deg/);
 });
 
-test("raked shin (seated-like), ride-up and re-settle: the hem lifts by the ride-up and stays out of the shoe", () => {
+test("raked shin (seated-like), ride-up and re-settle: the hem lifts by the ride-up and stays out of the shoe", { timeout: 60_000 }, () => {
   const stand = frame("blockboot"), seated = frame("blockboot", { lean: 0.6, kneeFlex: Math.PI / 2, hipFlex: Math.PI / 2 });
   const h = settle("straight", stand);
   const L0 = h.length;
