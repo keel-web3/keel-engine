@@ -234,9 +234,9 @@ export function inkTile(d: Design, o: TileOpts): InkTile {
   }
   blur(px, W, H, sigmaMm * ppm);
   if (age.spread > 0.05) {
-    // migrated ink: the line's soft edge fills back in, so an old line is wider as well as softer, not just blurred
+    // migrated ink (a smooth curve: faint edges gain, solid stays solid, no shoulder): the line's soft edge fills back in, so an old line is wider as well as softer, not just blurred
     const g = 1 + 1.2 * age.spread;
-    for (let k = 0; k < W * H; k++) { const i4 = k * 4, a = px[i4 + 3]!; if (a <= 1e-5) continue; const s2 = a < 0.5 ? Math.min(0.5, a * g) / a : 1; px[i4]! *= s2; px[i4 + 1]! *= s2; px[i4 + 2]! *= s2; px[i4 + 3] = a * s2; }
+    for (let k = 0; k < W * H; k++) { const i4 = k * 4, a = px[i4 + 3]!; if (a <= 1e-5) continue; const s2 = (1 - Math.pow(Math.max(0, 1 - Math.min(1, a)), g)) / a; px[i4]! *= s2; px[i4 + 1]! *= s2; px[i4 + 2]! *= s2; px[i4 + 3] = a * s2; }
   }
   return { w: W, h: H, px, ppm, pad };
 }
