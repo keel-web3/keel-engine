@@ -49,6 +49,7 @@ varying vec4 vKnit;
 uniform vec4 uKnitA;   // kind, amplitude (m), sheen, fuzz
 uniform vec4 uKnitB;   // heather, seed, groove darkening, fur strands per metre
 float kHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uKnitB.y) * 43758.5453); }
+float knoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(kHash(i), kHash(i + vec2(1.0, 0.0)), f.x), mix(kHash(i + vec2(0.0, 1.0)), kHash(i + vec2(1.0, 1.0)), f.x), f.y); }
 float gVF = 1.0, gRF = 1.0;   // gRF: the column ridge itself fades to its mean when a rib period is under ~3 px (it would moire)
    // the V stitch fades out when a stitch row is under ~4 px (it would shimmer)
 // relief 0..1 of one column set: W rib periods round, s stitch rows
@@ -120,7 +121,8 @@ float knitH(vec4 k) {
     float heat = kHash(vec2(colI * 0.37 + 11.0, floor(vKnit.z * 0.25)));
     float colV = kHash(vec2(floor((az0 * 0.15915494 + 0.5) * Wf), 3.0));
     float fib = kHash(vec2(floor((az0 * 0.15915494 + 0.5) * Wf * 5.0), floor(vKnit.z * 4.0)));   // fibre-scale breakup
-    alb *= g * (1.0 + 0.20 * (slub - 0.5) + 0.20 * (colV - 0.5) + 0.20 * (fib - 0.5) * (0.5 + 0.5 * knitFade)) * (1.0 + uKnitB.x * 0.3 * (heat - 0.5));
+    float slow = knoise(vec2((az0 * 0.15915494 + 0.5) * 9.0, vKnit.z * 0.11));   // tension / dye-lot drift: slow, a few stitches wide and many rows tall
+    alb *= (0.9 + 0.2 * slow) * g * (1.0 + 0.20 * (slub - 0.5) + 0.20 * (colV - 0.5) + 0.20 * (fib - 0.5) * (0.5 + 0.5 * knitFade)) * (1.0 + uKnitB.x * 0.3 * (heat - 0.5));
   }
 #endif
 `,
@@ -148,7 +150,8 @@ float knitH(vec4 k) {
     float len = 0.55 + 0.45 * rnd;                       // each strand has its own length
     float rad = length(cf) * 1.7;
     float ft = clamp((sf - 0.5) / 0.5, 0.0, 1.0);          // the inner half is a solid body; only the outer shells are sparse fibres
-    if (ft > 0.0 && (ft > len || rad > (1.0 - 0.75 * ft / max(len, 0.05)) + 0.15)) discard;
+    float cov = uKnitA.y > 0.0 ? uKnitA.y : 1.0;                  // fibre coverage (1 for a pom, a few % for the knit halo)
+    if (ft > 0.0 && (kHash(ci.xy * 1.7 + ci.zz) > cov || ft > len || rad > (1.0 - 0.75 * ft / max(len, 0.05)) + 0.15)) discard;
     alb *= mix(0.30, 1.05, pow(sf, 0.8)) * (0.85 + 0.3 * kHash(ci.yz));
   }
 #endif

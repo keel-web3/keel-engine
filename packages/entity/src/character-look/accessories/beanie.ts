@@ -179,7 +179,8 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     const step = hasCuff ? 1 - smooth(spec.cuff - 0.0022, spec.cuff + 0.0022, s) : 0;
     // the fold is a rounded roll (about 2.5 mm radius) standing proud of the doubled cuff, the ribs running over it
     const RR = 0.0038, ds = (s - spec.cuff) / (RR * 2.8), lip = hasCuff && Math.abs(ds) < 1 ? RR * 0.72 * Math.cos(ds * Math.PI / 2) ** 2 : 0;   // smooth: a sqrt profile has an infinite slope at its edges, a bright hairline
-    const thick = K + (T0 - K) * step + lip;
+    const tuck = hasCuff ? 0.62 + 0.38 * smooth(0, 0.014, s) : 1;   // the hem tucks toward the head (the lowest 14 mm of the cuff thins), so the cuff does not flare into a pillbox
+    const thick = K + (T0 - K) * step * tuck + lip;
     const ease = (spec.slouch > 0 ? 0.0015 : 0.0018) * smooth(0.12, 0.55, w) * (1 - smooth(0.8, 1, w));
     const rel = relief(az, el, s), fade = 1 - 0.55 * smooth(0.82, 1, w);
     // crown gather: a small dimple and six faint decrease lines radiating from the crown point
@@ -205,7 +206,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   const rollN = lod === "hero" ? 10 : 5;
   const roll = surfaceGrid(rollN, NA, (u, v) => {
     const az = v * Math.PI * 2 - Math.PI, e0 = edgeEl(az), R0 = inner(az, e0), th = u * Math.PI;
-    const off = T0 / 2 + (T0 / 2) * Math.cos(th), down = (T0 / 2) * Math.sin(th) * 0.9;
+    const T0e = hasCuff ? K + (T0 - K) * 0.62 : T0, off = T0e / 2 + (T0e / 2) * Math.cos(th), down = (T0e / 2) * Math.sin(th) * 0.9;
     const el = e0 - down / R0, r = R0 + off, d = dirOf(az, el);
     if (u === 0) { const j = Math.round(v * NA) % NA; aoRoll.push(aoBody[j]!); knRoll.push(knBody[j * 4]!, knBody[j * 4 + 1]!, knBody[j * 4 + 2]!, knBody[j * 4 + 3]!); return [body.pos[j * 3]!, body.pos[j * 3 + 1]!, body.pos[j * 3 + 2]!]; }   // the roll starts on the body's own first ring: one surface
     aoRoll.push(0.8 - 0.25 * Math.sin(th) * (u > 0.5 ? 1 : 0)); knRoll.push(Math.cos(az), Math.sin(az), (-th * T0 * 0.5) / stitchH, Wt(e0));
@@ -353,6 +354,35 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
   }
   const knit: KnitPart = Object.assign(part("fabric", welded, colour), { ao: aos.flat(), knit: kns.flat(), knitSpec: ksp });
   const parts: Part[] = [knit];
+  if (lod !== "mid") {
+    // the fibre halo: loose fibres standing off the knit, each one a thin tapered triangle (base 0.3 mm, 2-3.5 mm long, leaning along the
+    // surface, curved), scattered over the dome from the body's own mesh by a hash of the spec. Two triangles each (both faces). Cost:
+    // 3000 fibres near / 4200 hero = 6k / 8.4k triangles. It is the silhouette fuzz: the edge stops reading as vinyl.
+    const nF = lod === "hero" ? 4200 : 3000, fib: MeshArrays = { pos: [], nor: [], ix: [] }, aoF: number[] = [], seedF = Math.round(spec.circ * 1e4 + spec.pitch * 1e6 + spec.knitT * 1e6);
+    const rnd = (i: number, k: number) => hash2(i * 7 + k, seedF + k * 131);
+    const colsB = NA, rowsB2 = rows;
+    for (let i = 0; i < nF; i++) {
+      const rr = Math.min(rowsB2 - 1, Math.floor(rnd(i, 1) * rowsB2)), cc = Math.floor(rnd(i, 2) * colsB), fu = rnd(i, 3), fv = rnd(i, 4);
+      const at = (r: number, c: number, o: number) => body.pos[(r * NA + (c % NA)) * 3 + o]!, nt = (r: number, c: number, o: number) => body.nor[(r * NA + (c % NA)) * 3 + o]!;
+      const P: V3 = [0, 0, 0], Nn: V3 = [0, 0, 0];
+      for (let o = 0; o < 3; o++) {
+        P[o] = (at(rr, cc, o) * (1 - fu) + at(rr, cc + 1, o) * fu) * (1 - fv) + (at(rr + 1, cc, o) * (1 - fu) + at(rr + 1, cc + 1, o) * fu) * fv;
+        Nn[o] = (nt(rr, cc, o) * (1 - fu) + nt(rr, cc + 1, o) * fu) * (1 - fv) + (nt(rr + 1, cc, o) * (1 - fu) + nt(rr + 1, cc + 1, o) * fu) * fv;
+      }
+      const n = nrm(Nn), up: V3 = Math.abs(n[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+      const t1 = nrm([n[1] * up[2] - n[2] * up[1], n[2] * up[0] - n[0] * up[2], n[0] * up[1] - n[1] * up[0]]), t2: V3 = [n[1] * t1[2] - n[2] * t1[1], n[2] * t1[0] - n[0] * t1[2], n[0] * t1[1] - n[1] * t1[0]];
+      const ang = rnd(i, 5) * Math.PI * 2, lean = 0.5 + 0.9 * rnd(i, 6), L = 0.0022 + 0.0014 * rnd(i, 7), w = 0.0003 * (0.7 + 0.6 * rnd(i, 8));
+      const dir: V3 = [t1[0] * Math.cos(ang) + t2[0] * Math.sin(ang), t1[1] * Math.cos(ang) + t2[1] * Math.sin(ang), t1[2] * Math.cos(ang) + t2[2] * Math.sin(ang)];
+      const tip: V3 = [P[0] + n[0] * L + dir[0] * L * lean * 0.6, P[1] + n[1] * L + dir[1] * L * lean * 0.6, P[2] + n[2] * L + dir[2] * L * lean * 0.6];
+      const side: V3 = [dir[1] * n[2] - dir[2] * n[1], dir[2] * n[0] - dir[0] * n[2], dir[0] * n[1] - dir[1] * n[0]];
+      const b0: V3 = [P[0] - n[0] * 0.0004 + side[0] * w, P[1] - n[1] * 0.0004 + side[1] * w, P[2] - n[2] * 0.0004 + side[2] * w], b1: V3 = [P[0] - n[0] * 0.0004 - side[0] * w, P[1] - n[1] * 0.0004 - side[1] * w, P[2] - n[2] * 0.0004 - side[2] * w];
+      const base = fib.pos.length / 3;
+      for (const q of [b0, b1, tip]) { fib.pos.push(q[0], q[1], q[2]); fib.nor.push(n[0], n[1], n[2]); }
+      aoF.push(0.7, 0.7, 1);
+      fib.ix.push(base, base + 1, base + 2, base + 1, base, base + 2);
+    }
+    parts.push(Object.assign(part("fabric", fib, [Math.min(1, colour[0] * 1.15 + 0.008), Math.min(1, colour[1] * 1.15 + 0.008), Math.min(1, colour[2] * 1.15 + 0.008)] as V3), { ao: aoF }) as KnitPart);
+  }
   if (spec.pom > 0) {
     // a fluffy pom as shell fur: the same low-frequency silhouette repeated as shells, the shader (knit.ts, kind fur) discards each shell
     // against a per-strand hash, so the strands taper and the centre stays dense; no spikes, no hollow

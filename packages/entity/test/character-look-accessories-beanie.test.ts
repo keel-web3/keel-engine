@@ -38,7 +38,7 @@ test("a covered ear tents the knit; above the ear the edge clears it", () => {
 });
 test("a slouch's sack clears the head and the pom sits at its tip", () => {
   const h = head("f", "medium"), b = fitBeanie(spec({ kind: "slouch", cuff: 0, slouch: 0.12, circ: h.bands.head * 0.9 }), h), p = fitBeanie(spec({ kind: "pom", pom: 0.04, circ: h.bands.head * 0.9 }), h);
-  assert.equal(b.parts.length, 1); assert.equal(p.parts.length, 2);
+  assert.equal(b.parts.length, 2, "knit + the fibre halo"); assert.equal(p.parts.length, 3, "knit + the fibre halo + the pom");
   let min = Infinity;
   const m = b.parts[0]!;
   for (let i = 0; i < m.pos.length; i += 3) { const x = m.pos[i]!, y = m.pos[i + 1]!, z = m.pos[i + 2]!, r = Math.hypot(x, y, z), az = Math.atan2(x, z), el = Math.asin(y / r); if (el > b.info.crownEl + 0.02) min = Math.min(min, r - (h.skin(az, el) + h.hair(az, el) * (1 - b.info.hairCompress))); }
