@@ -213,7 +213,7 @@ function postParts(thick: number, gauge: number, frontZ: number): Part[] {
 }
 
 /** The hoop's centre line in item space (ring in the y-z plane, its top wire along z through the hole). Rc: centre-line radius. */
-export function hoopPath(Rc: number, gap = 0.12, n = 56): V3[] {
+export function hoopPath(Rc: number, gap = 0.04, n = 56): V3[] {
   // from the top (theta 0) round to just short of it again, the clicker's gap at the bottom
   const out: V3[] = [];
   const a0 = Math.PI - (Math.PI - gap), a1 = Math.PI * 2 - gap;
@@ -274,7 +274,7 @@ export function earringParts(spec: EarringSpec, thick: number, o: { nodes?: read
           }
         }
       } else {
-        append(m, tube(hoopPath(Rc, 0.1, 64), g / 2, g > 0.0014 ? 10 : 8, { caps: true, up: [1, 0, 0] }));
+        append(m, tube(hoopPath(Rc, 0.035, 64), g / 2, g > 0.0014 ? 10 : 8, { caps: true, up: [1, 0, 0] }));
         // the clicker: a short collar over the join, at the bottom
         const jc: V3 = [0, -2 * Rc + Rc * (1 - Math.cos(0.1)) * 0 + 0.0, 0];
         void jc;
