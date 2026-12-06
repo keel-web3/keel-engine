@@ -18,6 +18,10 @@ export const NECKLACE_LAYER_STATES = ["under:top", "over:top", "under:outer", "o
 /** a chain at or below this loop length (m) is a choker or collar: its front sits above any neckline, so it is under:top */
 export const CHOKER_MAX_LENGTH = 0.38;
 /** P(over | design) where both are legal: pendant and statement mostly over, fine chain and tag often under, locket either */
+// design classes are the look engineer's necklaceDesign(spec) (character-look/necklace.ts), first match wins: statement =
+// pendant >= 20 mm or gauge >= 2.4 mm; locket = pendant kind locket; tag = bar or initial on gauge >= 1.6 mm; pendant =
+// any other pendant; fine-chain = no pendant, gauge <= 1.1 mm; a bare medium or heavy chain takes the pendant prior.
+// Agreed with look: no regions, no explicit skin state (a choker is under:<innermost>; anything else is necklace.layer-violation)
 export const LAYER_OVER_BY_DESIGN: Readonly<Record<string, number>> = { statement: 0.85, pendant: 0.7, locket: 0.5, "fine-chain": 0.35, tag: 0.3 };
 /** the style cluster's multiplier on the odds of over (then renormalised): soft, every state open to every cluster */
 export const LAYER_CLUSTER_TILT: Readonly<Record<string, number>> = { none: 1, minimal: 0.8, traditional: 1, "alt-punk": 1.25, maximalist: 1.4 };
