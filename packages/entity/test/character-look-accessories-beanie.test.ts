@@ -1,7 +1,7 @@
 // Beanies: sized from the head band, hair compresses under the knit, the knit tents over covered ears, no hair through, seeds.
 import { test } from "bun:test";
 import assert from "node:assert/strict";
-import { STAND_IN_BANDS, studioHead, HAIR_PRESETS, fitBeanie, seedBeanie, beanieKey, beanieMaterialKey, beanieHairThrough, BEANIE_KINDS, dirOf, type BeanieSpec } from "../src/character-look/accessories/index.ts";
+import { STAND_IN_BANDS, studioHead, HAIR_PRESETS, fitBeanie, seedBeanie, beanieKey, beanieMaterialKey, beanieHairThrough, BEANIE_KINDS, BEANIE_SHIPPED, dirOf, type BeanieSpec } from "../src/character-look/accessories/index.ts";
 
 const spec = (o: Partial<BeanieSpec> = {}): BeanieSpec => ({ kind: "cuffed", knit: "rib", colour: "charcoal", circ: 0.5, cuff: 0.07, pitch: 0.005, knitT: 0.003, slouch: 0, pom: 0, ears: "covered", lift: 0, ...o });
 const head = (f: "f" | "m", hair = "short") => studioHead(STAND_IN_BANDS[f], HAIR_PRESETS[hair]);
@@ -51,7 +51,7 @@ test("seeds: deterministic, sized to the head, kinds vary with presentation but 
   assert.ok(some.length > 15 && some.length < 140, `${some.length}`);
   for (const s of some) { const r = s.circ / 0.55; assert.ok(r >= 0.84 && r <= 0.93, `${r}`); }
   const m = Array.from({ length: 900 }, (_, i) => seedBeanie(i, { frame: "m", headCirc: 0.575 })).filter(Boolean) as BeanieSpec[];
-  assert.ok(m.some((s) => s.kind === "pom") && some.some((s) => s.kind === "watch"), "cross-over");
+  assert.ok(some.length > 0 && m.length > 0 && [...some, ...m].every((s) => BEANIE_SHIPPED.includes(s.kind)), "the pool ships only kinds that passed the critic round (fisherman)");
   const h = head("f"), s0 = spec();
   assert.equal(beanieKey(s0, h), beanieKey({ ...s0, colour: "navy" }, h));
   assert.notEqual(beanieMaterialKey(s0), beanieMaterialKey({ ...s0, colour: "navy" }));

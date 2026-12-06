@@ -49,7 +49,8 @@ varying vec4 vKnit;
 uniform vec4 uKnitA;   // kind, amplitude (m), sheen, fuzz
 uniform vec4 uKnitB;   // heather, seed, groove darkening, fur strands per metre
 float kHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7)) + uKnitB.y) * 43758.5453); }
-float gVF = 1.0;   // the V stitch fades out when a stitch row is under ~4 px (it would shimmer)
+float gVF = 1.0, gRF = 1.0;   // gRF: the column ridge itself fades to its mean when a rib period is under ~3 px (it would moire)
+   // the V stitch fades out when a stitch row is under ~4 px (it would shimmer)
 // relief 0..1 of one column set: W rib periods round, s stitch rows
 float kCol(float x, float s) {
   float fx = x - floor(x);
@@ -60,7 +61,7 @@ float kCol(float x, float s) {
     float ridge = smoothstep(0.30 + 0.10 * wj, 0.78 + 0.06 * wj, c);                    // purl groove wide and flat-bottomed
     float q = s + 2.2 * abs(fx - 0.5);   // the V: two slanted half-loops per stitch, meeting at the column centre
     float v = 0.5 + 0.5 * cos(6.2831853 * q);
-    return ridge * mix(1.0, 0.55 + 0.45 * pow(max(v, 0.0), 1.6), gVF) * (0.9 + 0.1 * c);       // column relief ~5x the course relief
+    return mix(0.62, ridge * mix(1.0, 0.55 + 0.45 * pow(max(v, 0.0), 1.6), gVF) * (0.9 + 0.1 * c), gRF);       // column relief ~5x the course relief
   } else if (kind < 1.5) {     // stockinette: every column a row of Vs, courses still faint
     float q = s + 1.1 * abs(fx - 0.5);
     float tri = abs(fract(q) - 0.5) * 2.0;
@@ -70,13 +71,14 @@ float kCol(float x, float s) {
   float stag = 0.5 * mod(floor(x), 2.0);
   float q = (s * 0.6) + stag + 1.8 * abs(fx - 0.5);
   float ridge = pow(smoothstep(0.10, 0.80, c), 1.3);
-  return ridge * (0.68 + 0.32 * (0.5 + 0.5 * cos(6.2831853 * q)));
+  return mix(0.6, ridge * (0.68 + 0.32 * (0.5 + 0.5 * cos(6.2831853 * q))), gRF);
 }
 // the column coordinate. Columns are meridians (constant az), so the count round the item must be an integer; it falls toward the crown in a FEW
 // geometric steps (x0.85 each), and across each step the old and new column sets cross-fade over a short band. (Many single decreases made a ring
 // of staggered jumps, a brick wall; a continuous count made the columns spiral.)
 float knitH(vec4 k) {
   float W0 = max(uKnitB.w, 8.0), u = atan(k.y, k.x) * 0.15915494 + 0.5;
+  gRF = 1.0 - smoothstep(0.14, 0.42, fwidth(u * W0));
   float li = log(W0 / max(k.w, 6.0)) / 0.1625189;           // ln(1/0.85)
   float i0 = floor(li), f = li - i0;
   float Wa = floor(W0 * pow(0.85, i0) + 0.5), Wb = floor(W0 * pow(0.85, i0 + 1.0) + 0.5);
@@ -102,7 +104,7 @@ float knitH(vec4 k) {
     float kh = knitH(vKnit);
     float az0 = atan(vKnit.y, vKnit.x), Wf = max(uKnitB.w, 8.0);
     float foot = max(max(fwidth(vKnit.z), fwidth(az0 * 0.15915494 * Wf)), 1e-4);   // stitch rows / rib periods per pixel
-    knitFade = 1.0 - smoothstep(0.30, 0.95, foot);
+    knitFade = 1.0 - smoothstep(0.16, 0.5, foot);
     // screen-space bump from the relief (Mikkelsen), amplitude in metres, faded by the footprint
     vec3 dpx = dFdx(vWorld), dpy = dFdy(vWorld);
     vec3 r1 = cross(dpy, N), r2 = cross(N, dpx);
