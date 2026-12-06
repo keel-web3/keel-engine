@@ -499,7 +499,10 @@ export class HoopSim {
   /** gravity (unit, head space) as last felt: where a hoop pushed off its hang pose goes */
   gravity: V3 = [0, -1, 0];
   private stuck = false;
-  constructor(readonly spec: EarringSpec, readonly frame: Frame, public rest: HoopState, private shell: EarShell, private thick = 0.004) { this.phi = rest.phi; this.limits(); }
+  private readonly rest0: HoopState;
+  constructor(readonly spec: EarringSpec, readonly frame: Frame, public rest: HoopState, private shell: EarShell, private thick = 0.004) { this.rest0 = rest; this.phi = rest.phi; this.limits(); }
+  /** A cut or a seek: the hoop back to the recipe's rest swing, at rest, solved again against the shell as it stands, so the frame after a cut is the same whatever motion (or collar push-off) came before it. */
+  reset(shell: EarShell): void { this.rest = this.rest0; this.phi = this.rest0.phi; this.vel = 0; this.gravity = [0, -1, 0]; this.setShell(shell); }
   private get Rc() { return this.spec.size / 2 + this.spec.gauge / 2; }
   /** The valid swing interval at the current shell: the contiguous clear range around the rest. */
   /** The wire's clearance of the outer shell at a swing (m), the piece inside its channel excepted. */
