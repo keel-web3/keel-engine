@@ -90,6 +90,7 @@ float knitH(vec4 k) {
   // replaces the cotton albedo line; N may be perturbed (it is a plain local), alb is the cotton's own variable
   fragAlbedo: /* glsl */ `
 #ifdef KNIT
+  if (!gl_FrontFacing) N = -N;
   vec3 alb = uAlbedo * (1.0 - 0.5 * max(cavity, vMask.x));   // the knit makes its own weave: the cotton's woven checker would fight it
 #else
   vec3 alb = uAlbedo * (0.85 + 0.3 * weave) * (1.0 - 0.5 * max(cavity, vMask.x));
