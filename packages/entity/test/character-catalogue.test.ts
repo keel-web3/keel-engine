@@ -220,7 +220,9 @@ test("piercings and jewellery pieces (SYSTEM.md §10.1-10.2): draft, rarity 0, n
   // only the sourced aggregates are verified; the per-site rates are unverified model outputs
   assert.deepEqual([m.SOURCED_AGGREGATES.nonLobe.f, m.SOURCED_AGGREGATES.nonLobe.m, m.SOURCED_AGGREGATES.lobeEverWomen.f], [0.146, 0.051, 0.815]);
   assert.ok(c.primitivesOf("accessories.jewellery.piercings").every((p) => !p.prior || "unverified" in p.prior));
-  assert.ok(c.flags().some((f) => f.id === "jewellery.piercings.lobe" && f.level === "amber"));
+  assert.ok(!c.flags().some((f) => f.id === "jewellery.piercings.lobe"));   // lobe gap closed by jewellery 58a3c554 (82.4 % vs 81.5 %)
+  const fNone = (cl.default!.f as { values: [string, number][] }).values.find(([k]) => k === "none")![1];
+  assert.ok(Math.abs(fNone - (0.85 * 0.02 + 0.15 * 0.34)) < 1e-4);
   const helix = c.primitive("jewellery.piercings.helix")!;
   assert.ok((helix.default!.m as { values: [string, number][] }).values.some(([k, x]) => k !== "none" && x > 0));   // men can draw it: soft, never gated
   assert.ok(!prims.some((p) => /orientation|gay|sexual/i.test(p.id + p.description)));
