@@ -184,13 +184,18 @@ test("hem legality (SYSTEM.md 9.x): straight/relaxed/baggy only over-break or st
   assert.deepEqual(r("skinny", "tucked"), []);
   assert.ok(c.primitive("wardrobe.bottom.hem")!.valid!.checker.includes("Driver.pants()"));
   assert.equal(c.primitive("wardrobe.bottom.fit")!.status, "draft");
+  assert.equal(c.primitive("wardrobe.bottom.break")!.status, "draft");
+  assert.equal(c.priors().find((p) => p.id === "wardrobe.bottom.break")!.status, "amber");
+  assert.deepEqual((c.primitive("wardrobe.bottom.fit")!.type as { values: string[] }).values, ["skinny", "slim", "straight", "baggy"]);
 });
 
-test("Her's shoe pool (SYSTEM.md 9.y): owner weights, draft (never seeded), sandal cannot take a tucked hem", async () => {
+test("Her's shoe pool (SYSTEM.md 9.y): families + variance primitives, draft (never seeded), sandal cannot take a tucked hem", async () => {
   const { FOOTWEAR_POOL_PACK, HER_SHOE_POOL } = await import("@keel-engine/entity/character-catalogue");
   const c = createCatalogue([TAXONOMY, WARDROBE_PACK, FOOTWEAR_POOL_PACK]);
   const fam = c.recipesOf("footwear.family");
-  assert.deepEqual(fam.map((r) => [r.id, r.rarity.f, r.rarity.m, r.status]), Object.entries(HER_SHOE_POOL).map(([k, w]) => [`footwear.family/${k}`, w, 0, "draft"]));
+  assert.deepEqual(fam.map((r) => [r.id, r.rarity.f, r.rarity.m, r.status]), Object.keys(HER_SHOE_POOL).map((k) => [`footwear.family/${k}`, 0, 0, "draft"]));   // scoped to Her (SKYWAY), not frame f
+  assert.deepEqual(c.primitivesOf("footwear.family").map((p) => [p.id, p.status]), [["footwear.family", "draft"], ["footwear.pool.soleFront", "draft"], ["footwear.pool.soleStyle", "draft"], ["footwear.pool.closure", "draft"], ["footwear.pool.tint", "draft"], ["footwear.pool.material", "draft"]]);
+  assert.deepEqual(c.recipe("footwear.family/platform-sandal")!.bias!["footwear.pool.closure"], { kind: "weighted", values: [["strap", 1], ["buckle", 1]] });
   assert.equal(Object.values(HER_SHOE_POOL).reduce((a, b) => a + b, 0).toFixed(6), "1.000000");
   for (let s = 0; s < 20; s++) assert.ok(!c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: s, picks: {}, overrides: {} }).values.has("footwear.family"));
   const r = c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: null, picks: { "footwear.family": "footwear.family/platform-sandal" }, overrides: { "wardrobe.bottom.fit": "skinny", "wardrobe.bottom.hem": "tucked" } });

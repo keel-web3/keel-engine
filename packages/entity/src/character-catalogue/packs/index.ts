@@ -10,10 +10,10 @@ import { facePack } from "./face.ts";
 import { idlePack } from "./idle.ts";
 import { BODY_PACK } from "./body.ts";
 import { WARDROBE_PACK } from "./wardrobe.ts";
-import { FOOTWEAR_POOL_PACK, FOOTWEAR_FAMILIES, HER_SHOE_POOL } from "./footwear-pool.ts";
+import { FOOTWEAR_POOL_PACK, FOOTWEAR_FAMILIES, HER_SHOE_POOL, SOLE_STYLES, CLOSURES, POOL_MATERIALS } from "./footwear-pool.ts";
 import type { Mod } from "./util.ts";
 
-export { lookPack, hairPack, footwearPack, facePack, idlePack, BODY_PACK, WARDROBE_PACK, FOOTWEAR_POOL_PACK, FOOTWEAR_FAMILIES, HER_SHOE_POOL };
+export { lookPack, hairPack, footwearPack, facePack, idlePack, BODY_PACK, WARDROBE_PACK, FOOTWEAR_POOL_PACK, FOOTWEAR_FAMILIES, HER_SHOE_POOL, SOLE_STYLES, CLOSURES, POOL_MATERIALS };
 export interface GeneratorModules { readonly look?: Mod; readonly hair?: Mod; readonly footwear?: Mod; readonly face?: Mod; readonly idle?: Mod }
 export function standardPacks(m: GeneratorModules): Pack[] {
   return [TAXONOMY, BODY_PACK, WARDROBE_PACK, FOOTWEAR_POOL_PACK, ...(m.look ? [lookPack(m.look)] : []), ...(typeof m.look?.tattooPack === "function" ? [m.look.tattooPack() as Pack] : []), ...(m.hair ? [hairPack(m.hair)] : []), ...(m.footwear ? [footwearPack(m.footwear)] : []), ...(m.face ? [facePack(m.face)] : []), ...(m.idle ? [idlePack(m.idle)] : [])];
