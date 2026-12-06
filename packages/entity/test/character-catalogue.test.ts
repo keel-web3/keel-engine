@@ -207,7 +207,22 @@ test("piercings and jewellery pieces (SYSTEM.md §10.1-10.2): draft, rarity 0, n
   const c = createCatalogue([TAXONOMY, WARDROBE_PACK, m.FOOTWEAR_POOL_PACK, m.PIERCINGS_PACK]);
   const prims = c.primitives.filter((p) => p.id.startsWith("jewellery."));
   assert.equal(prims.length, Object.values(m.PIERCING_SITES).flat().length + 2 + 7);
-  assert.ok(prims.every((p) => p.status === "draft" && !p.default));   // never seeded until sourced rates
+  assert.ok(prims.every((p) => p.status === "draft"));   // never seeded while draft, defaults or not
+  const seeded = c.resolve({ schema: "keel.character@1", engine: "lock", catalogue: c.hash, frame: "f", seed: 4, picks: {}, overrides: {} });
+  assert.ok(![...seeded.values.keys()].some((k) => k.startsWith("jewellery.")));
+  // the jewellery engineer's model: presentation tilts the cluster softly, crossover 0.15, every cluster open to every frame
+  const cl = c.primitive("jewellery.piercings.cluster")!;
+  for (const fr of ["f", "m"] as const) {
+    const w = (cl.default![fr] as { values: [string, number][] }).values;
+    assert.ok(w.every(([, x]) => x > 0)); assert.ok(Math.abs(w.reduce((a, [, x]) => a + x, 0) - 1) < 1e-4);
+  }
+  assert.equal((c.primitive("jewellery.piercings.crossover")!.default!.any as { value: number }).value, 0.15);
+  // only the sourced aggregates are verified; the per-site rates are unverified model outputs
+  assert.deepEqual([m.SOURCED_AGGREGATES.nonLobe.f, m.SOURCED_AGGREGATES.nonLobe.m, m.SOURCED_AGGREGATES.lobeEverWomen.f], [0.146, 0.051, 0.815]);
+  assert.ok(c.primitivesOf("accessories.jewellery.piercings").every((p) => !p.prior || "unverified" in p.prior));
+  assert.ok(c.flags().some((f) => f.id === "jewellery.piercings.lobe" && f.level === "amber"));
+  const helix = c.primitive("jewellery.piercings.helix")!;
+  assert.ok((helix.default!.m as { values: [string, number][] }).values.some(([k, x]) => k !== "none" && x > 0));   // men can draw it: soft, never gated
   assert.ok(!prims.some((p) => /orientation|gay|sexual/i.test(p.id + p.description)));
   const rs = c.recipesOf("accessories.jewellery.piercings");
   assert.deepEqual(rs.map((r) => r.id.split("/")[1]), ["minimal", "traditional", "alt-punk", "maximalist"]);

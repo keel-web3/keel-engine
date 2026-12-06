@@ -26,10 +26,50 @@ export const CLUSTER_TATTOO_AFFINITY: Readonly<Record<(typeof STYLE_CLUSTERS)[nu
   "alt-punk": ["blackwork", "geometric", "traditional", "tribal"], maximalist: ["japanese", "floral", "traditional", "geometric", "blackwork"],
 };
 const PENDING: Prior = { unverified: "awaiting the jewellery engineer's sourced per-site rates (SYSTEM.md §10.1)" };
+// The jewellery engineer's model (skyway/bay07-jewellery 23a5a57b, character-look/jewellery/style.ts): presentation tilts
+// the CLUSTER weights softly, (1 - CROSSOVER) x P(cluster | frame) + CROSSOVER x ANY, then an age scale; the cluster
+// (CLUSTER_PROFILE) sets how many and which sites. Per-site rates below are that model's 20000-seed outputs: anchored
+// on aggregates (BMJ 2008 England n=10503: non-lobe piercing women 14.6 %, men 5.1 %; model 15.6 / 5.2) but the per-site
+// splits, cluster weights, crossover and age scale are planning numbers, so every prior here stays unverified (amber).
+const MODEL: Prior = { unverified: "jewellery engineer's style.ts model (23a5a57b): CLUSTER_PROFILE and cluster weights are planning numbers; per-site rates are its 20000-seed outputs, anchored on BMJ 2008 non-lobe 14.6 % f / 5.1 % m (sciencedaily 2008-06-13 summary of bmj.com/content/336/7658/1426), Laumann & Derick 2006 (PMID 16908345), France 2018 (PMID 30404090)" };
+/** The only sourced numbers: pinned by the test, and the model's outputs are checked against them. */
+export const SOURCED_AGGREGATES = {
+  nonLobe: { f: 0.146, m: 0.051, verified: "BMJ 2008;336:1426 (England household survey, n=10503): non-earlobe piercing 14.6 % of women, 5.1 % of men (via sciencedaily.com/releases/2008/06/080613103406.htm)" },
+  lobeEverWomen: { f: 0.815, verified: "PMC6001707: 81.5 % of women ever had a pierced lobe (search snippet; full text not read)" },
+} as const;
+export const CROSSOVER = 0.15;
+export const CLUSTER_WEIGHTS = {
+  f: { none: 0.24, minimal: 0.36, traditional: 0.26, "alt-punk": 0.06, maximalist: 0.08 },
+  m: { none: 0.86, minimal: 0.05, traditional: 0.05, "alt-punk": 0.025, maximalist: 0.015 },
+  any: { none: 0.46, minimal: 0.2, traditional: 0.2, "alt-punk": 0.08, maximalist: 0.06 },
+} as const;
+/** age scale on minimal / alt-punk / maximalist (unverified): 18-29 x1.35, 30-44 x1, 45-59 x0.6, 60+ x0.3 */
+export const CLUSTER_AGE_SCALE = [[18, 1.35], [30, 1], [45, 0.6], [60, 0.3]] as const;
+const blended = (fr: "f" | "m"): Dist => ({ kind: "weighted", values: STYLE_CLUSTERS.map((c) => [c, +((1 - CROSSOVER) * CLUSTER_WEIGHTS[fr][c] + CROSSOVER * CLUSTER_WEIGHTS.any[c]).toFixed(5)] as const) });
+/** per-person site rates (model output, frame f / m) and the coarse kinds the generator draws there */
+export const SITE_RATES: Readonly<Record<string, readonly [number, number]>> = {
+  lobe: [0.61, 0.162], helix: [0.1, 0.032], nostril: [0.062, 0.021], conch: [0.041, 0.013], tragus: [0.036, 0.012], eyebrow: [0.017, 0.008], labret: [0.02, 0.009],
+  septum: [0.019, 0.008], daith: [0.016, 0.005], industrial: [0.015, 0.006], "lobe-stretched": [0.013, 0.006], medusa: [0.008, 0.003], bridge: [0.006, 0.002],
+};
+const SITE_KINDS: Readonly<Record<string, readonly string[]>> = {
+  lobe: ["stud", "ring"], "lobe-second": ["stud", "ring"], "lobe-stretched": ["plug"], helix: ["stud", "ring"], tragus: ["stud", "ring"], conch: ["stud", "ring"],
+  industrial: ["barbell"], daith: ["ring"], nostril: ["stud", "ring"], septum: ["ring"], eyebrow: ["barbell", "ring"], labret: ["stud", "ring"], medusa: ["stud"],
+  bridge: ["barbell"], tongue: ["barbell"], navel: ["barbell"], nipple: ["barbell", "ring"], surface: ["stud", "barbell"],
+};
+/** sites whose anchor and geometry exist in the jewellery generator (the rest wait on face / body anchors or geometry) */
+export const BUILT_SITES = ["lobe", "lobe-second", "helix", "tragus", "conch"] as const;
 const SEEN: Record<string, string> = { tongue: "visible only with the mouth open; anatomy anchor pending", navel: "shows only when the outfit exposes it; anatomy anchor pending", nipple: "under clothing", surface: "under clothing unless exposed" };
-const site = (s: string, group: string): Primitive => ({
-  id: `jewellery.piercings.${s}`, node: N, owner: O, type: { kind: "enum", values: [...PIERCING_KINDS] }, stage: "jewellery.fit", status: "draft", prior: PENDING,
-  description: `DRAFT: ${group} piercing at the ${s.replace(/-/g, " ")}: none, stud, ring, barbell or plug${SEEN[s] ? ` (${SEEN[s]})` : ""}; anchored on the §8 surface with solved clearance`,
+const siteDefault = (s: string) => {
+  const r = SITE_RATES[s], k = SITE_KINDS[s] ?? ["stud"];
+  if (!r) return {};
+  const d = (p: number): Dist => ({ kind: "weighted", values: [["none", +(1 - p).toFixed(4)], ...k.map((x) => [x, +(p / k.length).toFixed(5)] as const)] });
+  return { default: { f: d(r[0]), m: d(r[1]) } };
+};
+// the model's lobe rate for women (61 %) trails the sourced 81.5 %: the jewellery engineer is lowering the women's none cluster
+const LOBE_GAP = { level: "amber" as const, owner: "jewellery", issue: "model lobe rate for women 61 % vs sourced ever-pierced 81.5 % (PMC6001707); the none cluster for women is too heavy" };
+const site = (s: string, group: string): Primitive => ({ ...(s === "lobe" ? { flag: LOBE_GAP } : {}),
+  id: `jewellery.piercings.${s}`, node: N, owner: O, type: { kind: "enum", values: ["none", ...(SITE_KINDS[s] ?? ["stud"])] }, stage: "jewellery.fit", status: "draft", prior: SITE_RATES[s] ? MODEL : PENDING, ...siteDefault(s),
+  description: `DRAFT: ${group} piercing at the ${s.replace(/-/g, " ")}: none or ${(SITE_KINDS[s] ?? ["stud"]).join(" / ")} (the generator picks the specific kind)${SITE_RATES[s] ? `; per person ${(SITE_RATES[s]![0] * 100).toFixed(1)} % women, ${(SITE_RATES[s]![1] * 100).toFixed(1)} % men (model output, soft: any person may draw it)` : "; no rate yet"}${(BUILT_SITES as readonly string[]).includes(s) ? "; geometry built" : "; anchor or geometry pending"}${SEEN[s] ? ` (${SEEN[s]})` : ""}`,
   vis128: group === "body" ? "low" : group === "ear" ? "medium" : "high", tier: "core",
 });
 const BIAS: Record<string, Record<string, string>> = {   // the sites a cluster typically fills (shape only; rates pending)
@@ -68,11 +108,11 @@ export const PIERCINGS_PACK: Pack = {
   id: "piercings", owner: O, version: "0.2.0", description: "SYSTEM.md §10.1 piercings (per-site fields, style cluster, presentation priors with cross-over) and §10.2 materials, stones, settings, finger and toe rings: all draft until sourced rates and look gates",
   primitives: [
     ...Object.entries(PIERCING_SITES).flatMap(([g, ss]) => ss.map((s) => site(s, g))),
-    { id: "jewellery.piercings.cluster", node: N, owner: O, type: { kind: "enum", values: [...STYLE_CLUSTERS] }, stage: "jewellery.fit", status: "draft", prior: PENDING,
-      description: "DRAFT: the person's style cluster, drawn independently of presentation (any frame, same weights): none, minimal, traditional, alt-punk, maximalist; it biases both the piercing sites and the tattoo families (CLUSTER_TATTOO_AFFINITY)", vis128: "medium", tier: "core" },
+    { id: "jewellery.piercings.cluster", node: N, owner: O, type: { kind: "enum", values: [...STYLE_CLUSTERS] }, stage: "jewellery.fit", status: "draft", prior: MODEL, default: { f: blended("f"), m: blended("m") },
+      description: "DRAFT: the person's style cluster: none, minimal, traditional, alt-punk, maximalist. Presentation tilts its weights only softly: (1 - crossover) x P(cluster | frame) + crossover x ANY, then an age scale (CLUSTER_AGE_SCALE); the cluster, not the frame, sets the sites. Every cluster is open to every person. It also leans the tattoo families (CLUSTER_TATTOO_AFFINITY); the jewellery generator records it as look.jewellery.cluster", vis128: "medium", tier: "core" },
     ...PIECES,
-    { id: "jewellery.piercings.crossover", node: N, owner: O, type: { kind: "number", lo: 0, hi: 1, unit: "probability" }, stage: "jewellery.fit", status: "draft", prior: PENDING,
-      description: "DRAFT: the chance a person draws each site's style from the other presentation's table (soft priors, never a gate)", vis128: "none", tier: "detail" },
+    { id: "jewellery.piercings.crossover", node: N, owner: O, type: { kind: "number", lo: 0, hi: 1, unit: "probability" }, stage: "jewellery.fit", status: "draft", prior: MODEL, default: { any: { kind: "const", value: CROSSOVER } },
+      description: "DRAFT: the share of cluster draws that ignore presentation (ANY table instead of the frame's); soft priors, never a gate", vis128: "none", tier: "detail" },
   ],
   recipes: STYLE_CLUSTERS.filter((c) => c !== "none").map((c) => recipe(N, c, O, `${c} piercing style (${Object.keys(BIAS[c] ?? {}).join(", ") || "no typical sites"}); leans to tattoo families ${CLUSTER_TATTOO_AFFINITY[c].join(", ")}`,
     { "jewellery.piercings.cluster": c, ...Object.fromEntries(Object.entries(BIAS[c] ?? {}).map(([s, k]) => [`jewellery.piercings.${s}`, k])) },
