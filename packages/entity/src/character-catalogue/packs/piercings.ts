@@ -12,7 +12,7 @@ import { recipe } from "./util.ts";
 
 const O = "jewellery", N = "accessories.jewellery.piercings";
 export const PIERCING_SITES = {
-  ear: ["lobe", "lobe-second", "lobe-stretched", "helix", "tragus", "conch", "industrial", "daith"],
+  ear: ["lobe", "lobe-second", "lobe-third", "lobe-stretched", "helix", "upper-helix", "tragus", "conch", "industrial", "daith"],
   face: ["nostril", "septum", "eyebrow", "labret", "medusa", "bridge"],
   body: ["tongue", "navel", "nipple", "surface"],
 } as const;
@@ -49,17 +49,17 @@ const blended = (fr: "f" | "m"): Dist => ({ kind: "weighted", values: STYLE_CLUS
 /** per-person site rates (model output, frame f / m) and the coarse kinds the generator draws there */
 export const SITE_RATES: Readonly<Record<string, readonly [number, number]>> = {
   // jewellery's refreshed table (58a3c554 weights, 20000 seeds per frame, includeDraft): any side; their lobe1 = lobe, lobe2 = lobe-second,
-  // helix = helix; their lobe3 (f 7.9 / m 2.6 %) and upper-helix (f 3.1 / m 1.2 %) have no catalogue site yet
-  lobe: [0.823, 0.179], "lobe-second": [0.329, 0.083], helix: [0.102, 0.035], nostril: [0.059, 0.022], conch: [0.037, 0.014], tragus: [0.032, 0.014], labret: [0.017, 0.009],
+  // helix = helix, lobe3 = lobe-third, upper-helix = upper-helix (cartilage: no drop)
+  lobe: [0.823, 0.179], "lobe-second": [0.329, 0.083], "lobe-third": [0.079, 0.026], "upper-helix": [0.031, 0.012], helix: [0.102, 0.035], nostril: [0.059, 0.022], conch: [0.037, 0.014], tragus: [0.032, 0.014], labret: [0.017, 0.009],
   septum: [0.016, 0.008], eyebrow: [0.016, 0.008], daith: [0.014, 0.006], industrial: [0.013, 0.006], "lobe-stretched": [0.011, 0.006], medusa: [0.007, 0.003], bridge: [0.005, 0.002],
 };
 const SITE_KINDS: Readonly<Record<string, readonly string[]>> = {
-  lobe: ["stud", "ring"], "lobe-second": ["stud", "ring"], "lobe-stretched": ["plug"], helix: ["stud", "ring"], tragus: ["stud", "ring"], conch: ["stud", "ring"],
+  lobe: ["stud", "ring"], "lobe-second": ["stud", "ring"], "lobe-third": ["stud", "ring"], "upper-helix": ["stud", "ring"], "lobe-stretched": ["plug"], helix: ["stud", "ring"], tragus: ["stud", "ring"], conch: ["stud", "ring"],
   industrial: ["barbell"], daith: ["ring"], nostril: ["stud", "ring"], septum: ["ring"], eyebrow: ["barbell", "ring"], labret: ["stud", "ring"], medusa: ["stud"],
   bridge: ["barbell"], tongue: ["barbell"], navel: ["barbell"], nipple: ["barbell", "ring"], surface: ["stud", "barbell"],
 };
 /** sites whose anchor and geometry exist in the jewellery generator (the rest wait on face / body anchors or geometry) */
-export const BUILT_SITES = ["lobe", "lobe-second", "helix", "tragus", "conch"] as const;
+export const BUILT_SITES = ["lobe", "lobe-second", "lobe-third", "helix", "upper-helix", "tragus", "conch"] as const;
 const SEEN: Record<string, string> = { tongue: "visible only with the mouth open; anatomy anchor pending", navel: "shows only when the outfit exposes it; anatomy anchor pending", nipple: "under clothing", surface: "under clothing unless exposed" };
 const siteDefault = (s: string) => {
   const r = SITE_RATES[s], k = SITE_KINDS[s] ?? ["stud"];
@@ -76,8 +76,8 @@ const site = (s: string, group: string): Primitive => ({
 const BIAS: Record<string, Record<string, string>> = {   // the sites a cluster typically fills (shape only; rates pending)
   minimal: { lobe: "stud", "lobe-second": "stud", helix: "stud", nostril: "stud" },
   traditional: { lobe: "stud" },
-  "alt-punk": { lobe: "ring", "lobe-stretched": "plug", septum: "ring", eyebrow: "barbell", labret: "ring", industrial: "barbell", helix: "ring" },
-  maximalist: { lobe: "ring", "lobe-second": "stud", helix: "ring", tragus: "stud", conch: "ring", daith: "ring", nostril: "ring", septum: "ring", navel: "barbell" },
+  "alt-punk": { lobe: "ring", "lobe-third": "ring", "lobe-stretched": "plug", septum: "ring", eyebrow: "barbell", labret: "ring", industrial: "barbell", helix: "ring" },
+  maximalist: { lobe: "ring", "lobe-second": "stud", "lobe-third": "stud", "upper-helix": "stud", helix: "ring", tragus: "stud", conch: "ring", daith: "ring", nostril: "ring", septum: "ring", navel: "barbell" },
 };
 // ---------------------------------------------------------------- §10.2 materials, stones, rings, toe rings
 export const JEWELLERY_MATERIALS = ["yellow-gold", "white-gold", "rose-gold", "silver", "platinum", "steel", "titanium", "titanium-anodized", "black", "brass", "copper", "acrylic", "enamel", "wood", "horn", "silicone"] as const;
