@@ -474,14 +474,18 @@ export class HoopSim {
   constructor(readonly spec: EarringSpec, readonly frame: Frame, readonly rest: HoopState, private shell: EarShell, private thick = 0.004) { this.phi = rest.phi; this.limits(); }
   private get Rc() { return this.spec.size / 2 + this.spec.gauge / 2; }
   /** The valid swing interval at the current shell: the contiguous clear range around the rest. */
-  limits(): void {
+  /** The wire's clearance of the outer shell at a swing (m), the piece inside its channel excepted. */
+  private marginAt(phi: number, step = 0.002): number {
     const Rc = this.Rc, r = this.spec.gauge / 2, f = this.frame, tilt = this.rest.tilt, th0 = channelAngle(this.spec, this.thick);
-    const n = Math.max(14, Math.min(80, Math.ceil((Math.PI * 2 * Rc) / 0.002)));   // (a sample every 2 mm of wire: a big hoop is not missed between samples)
-    const margin = (phi: number): number => {
-      let m = Infinity;
-      for (let k = 0; k < n; k++) { const th = th0 + (k / (n - 1)) * (Math.PI * 2 - 2 * th0); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); m = Math.min(m, this.shell.outer(q) - r); }
-      return m;
-    };
+    const n = Math.max(14, Math.min(80, Math.ceil((Math.PI * 2 * Rc) / step)));   // (a sample every 2 mm of wire: a big hoop is not missed between samples)
+    let m = Infinity;
+    for (let k = 0; k < n; k++) { const th = th0 + (k / (n - 1)) * (Math.PI * 2 - 2 * th0); const q = toWorld(f, hoopPoint(Rc, th, phi, tilt)); m = Math.min(m, this.shell.outer(q) - r); }
+    return m;
+  }
+  /** Is the current swing clear of the shell as it is now (a coarse 6 mm check: the shell can move between limit solves)? */
+  stillClear(): boolean { return this.marginAt(this.phi, 0.006) >= -0.0004; }
+  limits(): void {
+    const margin = (phi: number): number => this.marginAt(phi);
     const ok = (phi: number) => margin(phi) >= -0.0002;
     // the shell may have moved onto the rest pose (the head turned and the collar rose): start from the nearest clear swing,
     // or, with none clear, the least-penetrating one (a long hoop over a stand collar rests on it)
