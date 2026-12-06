@@ -1,6 +1,10 @@
 // Dev tool (not shipped): measure the encodings, the core-pack size curve and accuracy, and regenerate
 // src/speech/core-pack.ts.
-//   node build-packs.ts [--corpus corpus.json] [--core N] [--write-core] [--json out.json]
+//   node build-packs.ts [--corpus corpus.json] [--freq list.tsv --freq-total T] [--core N] [--write-core] [--quick]
+//                       [--json out.json]
+// --freq ranks words by an external frequency list (word<TAB>count, sorted; T = all tokens it was counted from)
+// instead of the corpus's training split; the corpus's held-out split still measures running-text coverage/accuracy.
+// --quick skips the timed encodings (a)-(c).
 // Reads ../cmudict.dict. Never touches the network.
 import { readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -39,15 +43,8 @@ const rows: Row[] = [];
 const row = (name: string, bytes: Uint8Array, decodeMs: number, note?: string) => rows.push({ name, bytes: bytes.length, sha256: sha256Hex(bytes), decodeMs: +decodeMs.toFixed(1), ...(note ? { note } : {}) });
 const parseText = (b: Uint8Array) => parseCmudict(new TextDecoder().decode(b));
 
-// (a) raw, (b) raw compressed
-row("a raw cmudict.dict", raw, median5(() => parseText(raw)), "parse to first-pron map");
-const rawGz = gz(raw), rawBr = br(raw), rawXz = xzc(raw);
-row("b gzip -9", rawGz, median5(() => parseText(new Uint8Array(gunzipSync(rawGz)))));
-row("b brotli q11 w24", rawBr, median5(() => parseText(new Uint8Array(brotliDecompressSync(rawBr)))));
-row("b xz -9e", rawXz, median5(() => parseText(unxz(rawXz))), "xz CLI subprocess");
-
-// (c) custom pack of every word's first pronunciation
-const fullEntries: LexEntry[] = words.map((w) => ({ word: w, phones: dict.get(w)! }));
+// (a) raw, (b) raw compressed, (c) custom pack of every word's first pronunciation -- skipped by --quick
+const quick = args.includes("--quick");
 function packRows(label: string, pack: Uint8Array) {
   row(`${label} packed`, pack, median5(() => decodeLexPack(pack)));
   const g = gz(pack), b = br(pack), x = xzc(pack);
@@ -56,21 +53,30 @@ function packRows(label: string, pack: Uint8Array) {
   row(`${label} +xz`, x, median5(() => decodeLexPack(unxz(x))), "xz CLI subprocess");
   return { g, b, x };
 }
-const fullPack = encodeLexPack(fullEntries);
-const fullC = packRows("c full 6-bit", fullPack);
-const fullPack8 = encodeLexPack(fullEntries, { width: 8 });
-const fullPack8Gz = gz(fullPack8);
-row("c full 8-bit +gzip (comparison)", fullPack8Gz, median5(() => decodeLexPack(new Uint8Array(gunzipSync(fullPack8Gz)))));
-row("c full 6-bit +gzip via DecompressionStream", fullC.g, await median5Async(async () => decodeLexPack(await streamGunzip(fullC.g))), "shipped path");
+if (!quick) {
+  row("a raw cmudict.dict", raw, median5(() => parseText(raw)), "parse to first-pron map");
+  const rawGz = gz(raw), rawBr = br(raw), rawXz = xzc(raw);
+  row("b gzip -9", rawGz, median5(() => parseText(new Uint8Array(gunzipSync(rawGz)))));
+  row("b brotli q11 w24", rawBr, median5(() => parseText(new Uint8Array(brotliDecompressSync(rawBr)))));
+  row("b xz -9e", rawXz, median5(() => parseText(unxz(rawXz))), "xz CLI subprocess");
+  const fullEntries: LexEntry[] = words.map((w) => ({ word: w, phones: dict.get(w)! }));
+  const fullPack = encodeLexPack(fullEntries);
+  const fullC = packRows("c full 6-bit", fullPack);
+  const fullPack8Gz = gz(encodeLexPack(fullEntries, { width: 8 }));
+  row("c full 8-bit +gzip (comparison)", fullPack8Gz, median5(() => decodeLexPack(new Uint8Array(gunzipSync(fullPack8Gz)))));
+  row("c full 6-bit +gzip via DecompressionStream", fullC.g, await median5Async(async () => decodeLexPack(await streamGunzip(fullC.g))), "shipped path");
+}
 
 // (d) exceptions only
 const ex = buildExceptions(dict);
 const exPack = encodeLexPack(ex.entries);
-const exC = packRows("d exceptions 6-bit", exPack);
 const exPack8 = encodeLexPack(ex.entries, { width: 8 });
-const exC8 = packRows("d exceptions 8-bit", exPack8);
-row("d exceptions 8-bit +gzip via DecompressionStream", exC8.g, await median5Async(async () => decodeLexPack(await streamGunzip(exC8.g))), "shipped path");
-row("d exceptions +gzip via DecompressionStream", exC.g, await median5Async(async () => decodeLexPack(await streamGunzip(exC.g))), "shipped path");
+if (!quick) {
+  const exC = packRows("d exceptions 6-bit", exPack);
+  const exC8 = packRows("d exceptions 8-bit", exPack8);
+  row("d exceptions 6-bit +gzip via DecompressionStream", exC.g, await median5Async(async () => decodeLexPack(await streamGunzip(exC.g))), "shipped path");
+  row("d exceptions 8-bit +gzip via DecompressionStream", exC8.g, await median5Async(async () => decodeLexPack(await streamGunzip(exC8.g))), "shipped path");
+}
 
 // exhaustive reproduction check (the test does the same)
 const exTable = tableOf(decodeLexPack(exPack));
@@ -97,13 +103,21 @@ const curve: Record<string, unknown>[] = [];
 let corpusStats: Record<string, unknown> | null = null;
 const coreN = Number(opt("--core") ?? 0);
 let coreWords: string[] = [];
+let rankingSource = "";
 if (corpusPath) {
   const corpus = JSON.parse(readFileSync(corpusPath, "utf8")) as Corpus;
-  const ranked = corpus.train.filter(([w]) => dict.has(w)).map(([w]) => w);
+  const freqPath = opt("--freq");
+  const freq: [string, number][] = freqPath
+    ? readFileSync(freqPath, "utf8").split("\n").filter((l) => l && !l.startsWith("#")).map((l) => { const [w, c] = l.split("\t"); return [w!, Number(c)]; })
+    : corpus.train;
+  const freqTotal = Number(opt("--freq-total") ?? freq.reduce((s, [, c]) => s + c, 0));
+  const rankedCounts = freq.filter(([w]) => dict.has(w));
+  const ranked = rankedCounts.map(([w]) => w);
+  rankingSource = freqPath ?? "corpus train split";
   const testTotal = corpus.test.reduce((s, [, c]) => s + c, 0);
   const testInDict = corpus.test.filter(([w]) => dict.has(w));
   const inDictTokens = testInDict.reduce((s, [, c]) => s + c, 0);
-  corpusStats = { ...corpus.stats, trainTypes: corpus.train.length, trainTypesInDict: ranked.length, testTypes: corpus.test.length, testTokensInDict: inDictTokens, testInDictPct: +(100 * inDictTokens / testTotal).toFixed(2) };
+  corpusStats = { ranking: rankingSource, rankingTypes: freq.length, rankingTypesInDict: ranked.length, rankingTotal: freqTotal, ...corpus.stats, trainTypes: corpus.train.length, trainTypesInDict: corpus.train.filter(([w]) => dict.has(w)).length, testTypes: corpus.test.length, testTokensInDict: inDictTokens, testInDictPct: +(100 * inDictTokens / testTotal).toFixed(2) };
   const accuracy = (table: LexTable | null) => {
     let ok = 0, ed = 0, len = 0;
     for (const [w, c] of testInDict) {
@@ -120,11 +134,12 @@ if (corpusPath) {
     const set = new Set(top);
     const coreEx = buildExceptions(dict, top);
     const pack = encodeLexPack(coreEx.entries), pack8 = encodeLexPack(coreEx.entries, { width: 8 });
-    const sizes = { raw: pack.length, gzip: gz(pack).length, brotli: br(pack).length, xz: xzc(pack).length,
+    const b64 = new TextEncoder().encode(Buffer.from(pack).toString("base64"));
+    const sizes = { embeddedBase64Gzip: gz(b64).length, raw: pack.length, gzip: gz(pack).length, brotli: br(pack).length, xz: xzc(pack).length,
       raw8: pack8.length, gzip8: gz(pack8).length, brotli8: br(pack8).length, xz8: xzc(pack8).length };
     const covered = corpus.test.reduce((s, [w, c]) => s + (set.has(w) ? c : 0), 0);
     curve.push({ n, available: top.length, entries: coreEx.entries.length, full: coreEx.stats.full, stressOnly: coreEx.stats.stressOnly, sizes, best: Math.min(sizes.gzip, sizes.brotli, sizes.xz, sizes.gzip8, sizes.brotli8, sizes.xz8),
-      coveragePct: +(100 * covered / testTotal).toFixed(2), tier1: accuracy(tableOf(coreEx.entries)), tier12: accuracy(exTable) });
+      coveragePct: +(100 * covered / testTotal).toFixed(2), rankingCoveragePct: +(100 * rankedCounts.slice(0, n).reduce((s, [, c]) => s + c, 0) / freqTotal).toFixed(2), tier1: accuracy(tableOf(coreEx.entries)), tier12: accuracy(exTable) });
   }
   if (coreN > 0) coreWords = ranked.slice(0, coreN);
 }
@@ -149,16 +164,17 @@ if (args.includes("--write-core")) {
   const lines = b64.match(/.{1,120}/g)!.map((l) => `  "${l}",`).join("\n");
   writeFileSync(CORE_TS, `// GENERATED by packages/entity/dev-data/cmudict/tools/build-packs.ts --write-core; do not edit by hand.
 //
-// Tier 1's core exceptions pack: of the ${coreN} most frequent in-dictionary words of the prototype frequency list
-// (local English prose; see the tool), only those where the NRL rules disagree with CMUdict's first pronunciation:
+// Tier 1's core exceptions pack: of the ${coreN} most frequent in-dictionary words of the frequency list
+// ${rankingSource.includes("ngram") ? "dev-data/ngram/eng-1grams-top100k.tsv (Google Books Ngram Viewer English 1-grams, 20200217, CC BY 3.0;\n// see dev-data/ngram/ATTRIBUTION.md)" : "(prototype: local English prose; see the tool)"}, only those where the NRL rules disagree with CMUdict's first pronunciation:
 // ${core.stats.full} full entries + ${core.stats.stressOnly} stress-only entries. Raw keel.lexpack@1 bytes (${corePack.length} B) as base64; the
 // module itself is stored gzip'd by KeelHold, so the pack is not compressed twice. Derived from CMUdict
 // (cmusphinx/cmudict ${"74790861f652b15e4ac49015a90074ad62a27690"}, BSD-2-Clause-style licence, Carnegie Mellon University; see
 // dev-data/cmudict/LICENSE: redistribution must keep that notice).
 //
 // FULL_PACK_PIN is the tier-2 pack (every CMUdict word the rules get wrong, byte-aligned codes because it is stored
-// gzip'd: 8-bit codes gzip smaller than 6-bit): the sha256 and length its decoded bytes must have. Its id is a placeholder (the content sha256) until the pack is published as a KeelHold object; the publish
-// step replaces it with the object id. The pin is only valid with the rules this module ships.
+// gzip'd: 8-bit codes gzip smaller than 6-bit): the sha256 and length its decoded bytes must have. Its id is a
+// placeholder (the content sha256) until the pack is published as a KeelHold object; the publish step replaces it
+// with the object id. The pin is only valid with the rules this module ships.
 
 import type { PackPin } from "./loader.ts";
 
