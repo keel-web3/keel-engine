@@ -220,6 +220,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
       if (!(r.rarity.f >= 0 && r.rarity.m >= 0)) problems.push(`recipe ${r.id}: rarity must be >= 0`);
       if (!r.description) problems.push(`recipe ${r.id}: no description`);
       for (const x of priorProblems(r.prior)) problems.push(`recipe ${r.id}: prior ${x}`);
+      if (r.valid && !(r.valid.rule?.trim() && r.valid.checker?.trim())) problems.push(`recipe ${r.id}: valid needs a rule and a checker`);
       for (const [path, v] of Object.entries(r.sets)) {
         const p = primBy.get(path);
         if (!p) { problems.push(`recipe ${r.id}: sets ${path}, which is not a registered primitive`); continue; }
