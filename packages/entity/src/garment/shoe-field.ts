@@ -250,6 +250,27 @@ export function placedShoe(s: PlacedShoeSpec): ShoePose {
   };
   const rotPitchN = (out: V3, sign: number) => { const y = out[1], z = out[2], sn = sign * sp; out[1] = y * cp - z * sn; out[2] = y * sn + z * cp; };
   const tmp: V3 = [0, 0, 0];
+  // the unbent-height table (built on the first inverse above the blend): heights c from y0 over 0.4 m and offsets b
+  // across the axis over +-0.25 m, 5 mm apart, each node the secant's exact root from the bent height
+  let table: { ok: boolean; mx: number; mz: number; b0: number; c0: number; db: number; dc: number; nb: number; nc: number; y: Float64Array } | undefined;
+  const seedTable = () => {
+    if (table) return table;
+    const k = bend!.axis, kl = Math.hypot(k[0], k[2]), mx = kl > 1e-9 ? -k[2] / kl : 1, mz = kl > 1e-9 ? k[0] / kl : 0;
+    // (the axis lies level, footwear's shin blend: then a point's own height and its offset across the axis decide the
+    // root; a tilted axis keeps the bent-height seed)
+    const ok = Math.abs(k[1]) < 1e-9, db = 0.005, dc = 0.005, nb = 101, nc = 81, b0 = -0.25, c0 = bend!.y0, y = new Float64Array(nb * nc), o: V3 = [0, 0, 0];
+    if (ok) for (let ic = 0; ic < nc; ic++) for (let ib = 0; ib < nb; ib++) {
+      const bb = b0 + ib * db, cc = c0 + ic * dc, qx = bb * mx, qz = bb * mz;
+      let y0 = cc, g0 = unbend(qx, cc, qz, y0, o) - y0, y1 = y0 + g0;
+      for (let it = 0; it < 32 && Math.abs(y1 - y0) > 1e-12; it++) {
+        const g1 = unbend(qx, cc, qz, y1, o) - y1, dg = g1 - g0;
+        const y2 = Math.abs(dg) > 1e-14 ? y1 - g1 * (y1 - y0) / dg : y1 + g1;
+        y0 = y1; g0 = g1; y1 = y2;
+      }
+      y[ic * nb + ib] = y1;
+    }
+    return (table = { ok, mx, mz, b0, c0, db, dc, nb, nc, y });
+  };
   // (the built point q unbent by the weight at height y, into out; returns its height)
   const unbend = (qx: number, qy: number, qz: number, y: number, out: V3) => { tmp[0] = qx; tmp[1] = qy; tmp[2] = qz; rotBend(tmp, wOf(y), -1, out); return out[1]; };
   const pose: ShoePose = {
@@ -271,8 +292,23 @@ export function placedShoe(s: PlacedShoeSpec): ShoePose {
         // the unbend at the root; under 1e-9 m in a few steps where the plain fixed point needed dozens; below the
         // blend the weight is 0 and the first step lands)
         if (qy <= bend.y0) { out[0] *= side; return out; }
-        let y0 = qy, g0 = unbend(qx, qy, qz, y0, out) - y0, y1 = y0 + g0;
+        // (seeded from the root table: the unbent height depends only on the point's height and its offset across the
+        // bend's axis, so a table over those two, solved once a placement, starts the secant at the root to ~1e-5 m)
+        let y0 = qy;
+        if (PLACED_STATS.seed) {
+          const T = seedTable(), b = qx * T.mx + qz * T.mz;
+          if (T.ok) {
+            const fb = (b - T.b0) / T.db, fc = (qy - T.c0) / T.dc;
+            if (fb >= 0 && fc >= 0 && fb < T.nb - 1 && fc < T.nc - 1) {
+              const ib = Math.floor(fb), ic = Math.floor(fc), u = fb - ib, v = fc - ic, Y = T.y, o = ic * T.nb + ib;
+              y0 = (Y[o]! * (1 - u) + Y[o + 1]! * u) * (1 - v) + (Y[o + T.nb]! * (1 - u) + Y[o + T.nb + 1]! * u) * v;
+            }
+          }
+        }
+        let g0 = unbend(qx, qy, qz, y0, out) - y0, y1 = y0 + g0;
+        PLACED_STATS.inverses++;
         for (let it = 0; it < 16 && Math.abs(y1 - y0) > 1e-10; it++) {
+          PLACED_STATS.secantSteps++;
           const g1 = unbend(qx, qy, qz, y1, out) - y1, dg = g1 - g0;
           const y2 = Math.abs(dg) > 1e-14 ? y1 - g1 * (y1 - y0) / dg : y1 + g1;
           y0 = y1; g0 = g1; y1 = y2;
@@ -307,6 +343,9 @@ export function placedShoe(s: PlacedShoeSpec): ShoePose {
   return pose;
 }
 const BEND_STEPS = 1024;
+/** The bend inverse's seed (on: the root table; off: the bent height) and counters for the budget probe: inverses
+ *  solved and the secant steps they took past the seed's first. */
+export const PLACED_STATS = { seed: true, inverses: 0, secantSteps: 0 };
 /** Rotate v by the angle whose cos/sin are c/s about the unit axis k (Rodrigues), into out. */
 function rotCS(v: V3, k: V3, c: number, s: number, out: V3): V3 {
   const d = (k[0] * v[0] + k[1] * v[1] + k[2] * v[2]) * (1 - c);
