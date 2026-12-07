@@ -154,7 +154,7 @@ export interface WatchFit {
   readonly strapLength: number;
   readonly innerPerimeter: number;
   readonly wristPerimeter: number;
-  readonly strapClear: { readonly min: number; readonly max: number };
+  readonly strapClear: { readonly min: number; readonly max: number; readonly byLayer: { readonly skin: number; readonly cuff?: number } };
   /** where in s the case lies (distal edge to proximal edge) */
   readonly caseS: readonly [number, number];
   /** 0..1: how much of the case a sleeve hides (an under-cuff watch) */
@@ -256,12 +256,14 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
     const skin = wrist.skin(s);
     const sleeve = worn === "over-cuff" ? wrist.sleeve?.(s) : null;
     const zOffset = offset * sp;
-    return sleeve ? [{ section: skin, zOffset }, { section: sleeve, zOffset }] : [{ section: skin, zOffset }];
+    const base = { name: "skin" as const, section: skin, zOffset };
+    return sleeve ? [base, { name: "cuff" as const, section: sleeve, zOffset }] : [base];
   });
   const support = (section: WristSection, nx: number, nz: number) =>
     section.cx * nx + section.cz * nz + Math.hypot(section.a * nx, section.b * nz);
   const N = 96, path: V3[] = [];
   let cmin = Infinity, cmax = -Infinity;
+  const minima = { skin: Infinity, cuff: Infinity };
   for (let i = 0; i <= N; i++) {
     const th = th0 + (i / N) * (Math.PI * 2 - 2 * th0);
     const u = Math.min(i, N - i) / N * (Math.PI * 2 - 2 * th0);
@@ -269,13 +271,17 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
     const length = Math.hypot(Math.sin(th) / e.a, Math.cos(th) / e.b);
     const nx = Math.sin(th) / e.a / length, nz = Math.cos(th) / e.b / length;
     const core = support(e, nx, nz);
-    let envelope = core;
-    for (const { section, zOffset } of layers) {
-      envelope = Math.max(envelope, support(section, nx, nz) - zOffset * nz);
+    const outer = { skin: -Infinity, cuff: -Infinity };
+    for (const { name, section, zOffset } of layers) {
+      outer[name] = Math.max(outer[name], support(section, nx, nz) - zOffset * nz);
     }
+    const envelope = Math.max(core, outer.skin, outer.cuff);
     const p = sectionPoint(e, th, off + lift + envelope - core);
     path.push([p[0], sC, p[2]]);
-    const clearance = p[0] * nx + p[2] * nz - envelope - t / 2;
+    const inner = p[0] * nx + p[2] * nz - t / 2;
+    const clearance = inner - envelope;
+    minima.skin = Math.min(minima.skin, inner - outer.skin);
+    minima.cuff = Math.min(minima.cuff, inner - outer.cuff);
     cmin = Math.min(cmin, clearance);
     cmax = Math.max(cmax, clearance);
   }
@@ -283,7 +289,7 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
   for (let i = 1; i < path.length; i++) strapLength += len(sub(path[i]!, path[i - 1]!));
   return {
     spec, worn, frame, gapAtApex, minBackGap: minGap, strapPath: path, strapLength, innerPerimeter: per + 2 * Math.PI * gap, wristPerimeter: ellipsePerimeter(e.a, e.b),
-    strapClear: { min: cmin, max: cmax }, caseS: [s0, s1], hidden, section: e, pitch,fits:wrap.fits,
+    strapClear: { min: cmin, max: cmax, byLayer: Number.isFinite(minima.cuff) ? minima : { skin: minima.skin } }, caseS: [s0, s1], hidden, section: e, pitch,fits:wrap.fits,
   };
 }
 

@@ -405,6 +405,10 @@ function ornamentParts(spec: EarringSpec, end: V3, up: V3, _f?: Frame): Part[] {
     }
     case "none": break;
   }
+  if (spec.ornament !== "none") {
+    // The terminal pin overlaps both the chain end and the pendant's head.
+    out.push(part("metal", local(tube([[0, .0002, 0], [0, -R * .28, 0]], .00026, 6, { caps:true }))));
+  }
   return out;
 }
 

@@ -95,6 +95,8 @@ test("the rendered band clears a tapered wrist and an offset cuff lip across its
     const spec = { ...base, side };
     const fit = fitWatch(spec, wrist);
     assert.equal(fit.worn, "over-cuff");
+    assert.ok(fit.strapClear.byLayer.skin >= 0);
+    assert.ok((fit.strapClear.byLayer.cuff ?? -1) >= 0);
     const leather = watchParts(spec, fit).parts.find(p => p.cls === "leather")!;
     let min = Infinity;
     for (let i = 0; i < leather.pos.length; i += 3) {
