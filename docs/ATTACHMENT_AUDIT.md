@@ -90,7 +90,17 @@ bun tools/audit_attachments.ts take.json attachment-report.json attachment-repor
 ```
 
 The HTML works offline. Inspect the coverage and worst gap on each link, then
-filter the frame list to red ticks. The JSON has every failed frame in
+filter the frame list to red ticks. Give the take a `videoFile` filename for an
+MP4 or WebM next to the report to make ticks seek directly to the review footage. The JSON has every failed frame in
 `frameIssues` as well as the summarized first and worst results. The command
 returns 1 for a red take. The library accepts an optional issue callback for
 tools that need the exact ticks while processing a stream.
+
+To bind a deforming seam, use
+[`buildSurfaceAttachment`](../packages/entity/src/garment/surface-attachment.ts).
+Declare the subject vertex range, the carrier triangles, a joint-local window,
+and a fitting reach. A mask can soften the edges of the binding, and the blend
+can release into a seated or compressed shape when authored. Apply after the
+carrier has been posed. Read actual vertices separately from `sampleTarget`
+when auditing the seam. The unfaded target measures strain even when you
+intentionally blend the seam, so use a documented tolerance for that interval.
