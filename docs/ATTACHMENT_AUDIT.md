@@ -136,7 +136,11 @@ rotation axis, or both, each with its own optional inclusive range. Axis
 directions are parent-local. A configured channel without a range is free.
 An omitted channel is locked. The returned child frame inherits the parent's
 world position and axes, and the result retains the requested and applied
-channel values for diagnostics.
+channel values for diagnostics. Set a channel's `source: { name, scale, bias }`
+to follow a named upstream cue or joint value. Pass the source values in
+`signals`; a direct `slideM` or `rotationRad` overrides that channel for a
+specific fit. Scale and bias convert the signal into metres or radians.
+Stops apply after this conversion.
 
 ```ts
 import { compileSocketMotion } from "@keel-engine/entity/socket-motion";

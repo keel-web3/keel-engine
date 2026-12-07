@@ -20,3 +20,15 @@ test("a translation-only child locks rotation while remaining attached to the mo
   expect(result.p).toEqual([2, 5, 4]);
   expect(result.applied).toEqual({ slideM: 2, rotationRad: 0 });
 });
+
+test("named motion can drive separate ratios and stops, with a specific override", () => {
+  const motion = compileSocketMotion({
+    slide: { axis: [0, 1, 0], source: { name: "door", scale: .2 }, range: [0, .1] },
+    rotate: { axis: [1, 0, 0], source: { name: "door", scale: .5, bias: -.05 } },
+  });
+  const result = motion(parent, [0, 0, 0], { signals: { door: 1 } });
+  expect(result.requested).toEqual({ slideM: .2, rotationRad: .45 });
+  expect(result.applied).toEqual({ slideM: .1, rotationRad: .45 });
+  expect(motion(parent, [0, 0, 0], { signals: { door: 1 }, rotationRad: .1 }).applied.rotationRad).toBe(.1);
+  expect(() => motion(parent, [0, 0, 0])).toThrow("Missing socket drive signal");
+});

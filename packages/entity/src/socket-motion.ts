@@ -2,7 +2,12 @@ import type { AttachmentPoint } from "./attachment-audit.ts";
 
 type Axes = readonly [AttachmentPoint, AttachmentPoint, AttachmentPoint];
 type Limit = readonly [min: number, max: number];
-type Channel = { readonly axis: AttachmentPoint; readonly range?: Limit };
+interface Channel {
+  readonly axis: AttachmentPoint;
+  readonly range?: Limit;
+  /** Map a named upstream value into this channel's units, before applying stops. */
+  readonly source?: { readonly name: string; readonly scale?: number; readonly bias?: number };
+}
 
 export interface SocketMotionRecipe {
   /** Translation in parent-local metres. Omit to lock this channel. */
@@ -14,6 +19,7 @@ export interface SocketMotionRecipe {
 export interface SocketMotionDrive {
   readonly slideM?: number;
   readonly rotationRad?: number;
+  readonly signals?: Readonly<Record<string, number>>;
 }
 
 export interface SocketMotionFrame {
@@ -28,14 +34,23 @@ const offset = (a: AttachmentPoint, b: AttachmentPoint, k = 1): AttachmentPoint 
 function channel(input: Channel | undefined) {
   if (!input) return undefined;
   const [x, y, z] = input.axis;
-  const n = Math.hypot(x, y, z), range = input.range;
+  const n = Math.hypot(x, y, z), { range, source } = input;
   if (!Number.isFinite(n) || n <= 1e-9
-      || (range && (!range.every(Number.isFinite) || range[0] > range[1]))) {
-    throw new RangeError("Socket channels need a finite nonzero axis and ordered finite stops");
+      || (range && (!range.every(Number.isFinite) || range[0] > range[1]))
+      || (source && (!source.name.trim() || !Number.isFinite(source.scale ?? 1) || !Number.isFinite(source.bias ?? 0)))) {
+    throw new RangeError("Socket channels need a finite nonzero axis and ordered finite stops and sources");
   }
-  return { axis: [x / n, y / n, z / n] as const, range: range && [...range] as Limit };
+  return { axis: [x / n, y / n, z / n] as const, range: range && [...range] as Limit, source: source && { ...source } };
 }
 
+function requestedValue(direct: number | undefined, spec: ReturnType<typeof channel>, signals: SocketMotionDrive["signals"]): number {
+  if (direct !== undefined) return direct;
+  const source = spec?.source;
+  if (!source) return 0;
+  const input = signals && Object.hasOwn(signals, source.name) ? signals[source.name] : undefined;
+  if (input === undefined) throw new RangeError(`Missing socket drive signal: ${source.name}`);
+  return input * (source.scale ?? 1) + (source.bias ?? 0);
+}
 function value(request: number, spec: ReturnType<typeof channel>): number {
   if (!Number.isFinite(request)) throw new RangeError("Socket drive must be finite");
   if (!spec) return 0;
@@ -59,7 +74,10 @@ function orient([a, b, c]: Axes, [x, y, z]: AttachmentPoint): AttachmentPoint {
 export function compileSocketMotion(recipe: SocketMotionRecipe) {
   const slide = channel(recipe.slide), rotation = channel(recipe.rotate);
   return (parent: SocketMotionFrame, bindOffset: AttachmentPoint, drive: SocketMotionDrive = {}) => {
-    const requested = { slideM: drive.slideM ?? 0, rotationRad: drive.rotationRad ?? 0 };
+    const requested = {
+      slideM: requestedValue(drive.slideM, slide, drive.signals),
+      rotationRad: requestedValue(drive.rotationRad, rotation, drive.signals),
+    };
     const slideM = value(requested.slideM, slide), rotationRad = value(requested.rotationRad, rotation);
     const sine = Math.sin(rotationRad), cosine = Math.cos(rotationRad);
     const local = (q: AttachmentPoint) => rotation && rotationRad ? rotate(q, rotation.axis, sine, cosine) : q;
