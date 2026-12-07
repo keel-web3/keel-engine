@@ -232,3 +232,19 @@ mobility, a fit clearance and a travel allowance. Zero mobility marks sewn
 or pinned edges. This is a rest fit, which an existing skeleton or cloth
 solver can then carry through motion. SKYWAY applies it to the men's tee
 front and holds the measured neckline and sleeve seams.
+
+Use `sizing: "physical"` on a necklace to keep its authored loop length
+in metres across wearers. Omit it for a chart-sized piece that scales with
+the wearer. Test a short physical piece for infeasible fit using the
+reported strain and contact clearance.
+
+Build contact from surfaces the chosen clothing layer actually exposes.
+`buildRadialContact` reads the neck mesh cross-section.
+`buildRadialRibbonContact` reads a sewn ring's rendered centre profile
+and thickness. Place the ribbon in the garment collision layer for an
+over-shirt fit and use the underlayer and garment coverage for a tucked
+fit. Sampling against a hidden torso shell can create false support and
+lift the chain off the rendered shoulder. Compare front, side, and rear
+views of the same fit with and without the accessory. A full wrap and clear
+simulation nodes can still have floating segments or drawn links that
+intersect between sample points.
