@@ -24,6 +24,7 @@
 // and square roots only: the same input gives the same bytes on every platform.
 
 import { datan2 } from "@keel-engine/core";
+import { stepDue } from "./step-due.ts";
 
 type Num = ArrayLike<number>;
 
@@ -620,13 +621,6 @@ function cloneLayerFit(fit: LayerFit): LayerFit {
 export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], options: LayerFitOptions = {}): LayerFit {
   const steps = fitLayersSteps(body, pieces, options);
   for (;;) { const r = steps.next(); if (r.done) return r.value; }
-}
-
-/** A clock for a steps generator's loops: true about every `ms` of work (read every `every` calls). */
-function stepDue(ms = 3, every = 32): () => boolean {
-  const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
-  let n = 0, last = now();
-  return () => { if (++n < every) return false; n = 0; const t = now(); if (t - last < ms) return false; last = t; return true; };
 }
 
 /**

@@ -32,7 +32,7 @@
 // forearm, its twist bones), keeping the joint's own world orientation, before anything is clamped. Then
 // each carrier's own twist range applies, and `maxTwistPerBone` flags any one bone wrung past it.
 
-import { dacos, dasin, datan2, dcos, dsin } from "@keel-engine/core";
+import { dacos, dasin, datan2, dcos, dexp, dsin } from "@keel-engine/core";
 import type { Vec3, Vec3Like } from "@keel-engine/core";
 import type { Mat3, Mat3Like } from "@keel-engine/scene";
 import { euler, mul, poseSkeleton, transpose } from "./rig.ts";
@@ -178,8 +178,8 @@ export function softClamp(x: number, lo: number, hi: number, k = 0): number {
   if (hi < lo) return (lo + hi) / 2;
   const kk = Math.min(Math.max(0, k), (hi - lo) / 4);
   if (kk <= 0) return Math.min(hi, Math.max(lo, x));
-  if (x > hi - kk) return hi - kk * Math.exp(-(x - (hi - kk)) / kk);
-  if (x < lo + kk) return lo + kk * Math.exp((x - (lo + kk)) / kk);
+  if (x > hi - kk) return hi - kk * dexp(-(x - (hi - kk)) / kk);
+  if (x < lo + kk) return lo + kk * dexp((x - (lo + kk)) / kk);
   return x;
 }
 
@@ -192,8 +192,8 @@ function holdRange(x: number, lo: number, hi: number, k: number): number {
   const kk = Math.min(Math.max(0, k), (hi - lo) / 4);
   const klo = lo <= 0 && hi >= 0 ? Math.min(kk, -lo) : kk;
   const khi = lo <= 0 && hi >= 0 ? Math.min(kk, hi) : kk;
-  if (x > hi - khi) return khi > 0 ? hi - khi * Math.exp(-(x - (hi - khi)) / khi) : hi;
-  if (x < lo + klo) return klo > 0 ? lo + klo * Math.exp((x - (lo + klo)) / klo) : lo;
+  if (x > hi - khi) return khi > 0 ? hi - khi * dexp(-(x - (hi - khi)) / khi) : hi;
+  if (x < lo + klo) return klo > 0 ? lo + klo * dexp((x - (lo + klo)) / klo) : lo;
   return x;
 }
 
@@ -282,7 +282,7 @@ export function limitAngles(L: JointLimit, a: JointAngles, bone = ""): { angles:
     // the knee in normalised units: `soft` degrees along the swing's direction
     const sw = Math.sqrt(a.flex * a.flex + a.dev * a.dev);
     const kn = k > 0 && sw > 1e-9 ? Math.min(0.25, (k * r) / sw) : 0;
-    const r2 = r <= 1 - kn ? r : kn > 0 ? 1 - kn * Math.exp(-(r - (1 - kn)) / kn) : 1;
+    const r2 = r <= 1 - kn ? r : kn > 0 ? 1 - kn * dexp(-(r - (1 - kn)) / kn) : 1;
     if (r > 1) vio.push({ bone, type: L.type, channel: "cone", value: r * 100, range: [0, 100], excess: sw * (1 - 1 / r) });
     flex *= r2 / r; dev *= r2 / r;
   }
