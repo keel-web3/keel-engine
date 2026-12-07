@@ -102,5 +102,5 @@ if (video) video.addEventListener("timeupdate", () => {
   const look = inspect.frames.findLastIndex(frame => (frame.seconds ?? Infinity) <= video.currentTime);
   if (look >= 0 && Number(range.value) !== look) select(look, false);
 });
-render();
+select(Number(range.value));
 `;
