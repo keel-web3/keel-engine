@@ -77,3 +77,20 @@ The output schema is `keel.attachment-audit@1`. `status: "red"` and `ok: false` 
 - `attachment-gap` gives expected and actual points and `gapM`. A gap beginning at a planted or pedal-bound step can mean the requested pin is out of reach while the solve clamps the ankle. Measure requested pin residual separately and bind the equipment to the solved ankle. A gap starting only after skinning points to a separate mesh correction, offset or world transform.
 
 Review the first and worst ticks in the ordinary camera and a close inspection lens. Check the adjacent ticks and the owner's before/after motion. Audit bone lengths and support contact independently with the existing [visual motion review guide](VISUAL_MOTION_REVIEW.md).
+
+## Review a captured take without loading its renderer
+
+Serialize the declarations and sampled world anchors as a JSON object with
+`declarations` and `frames` arrays. Add a `label` to the take and each frame
+for shot, pose or handoff names. Capture at the take's actual tick rate, with
+one sample per solver step. For a camera cut, retain both adjacent ticks.
+
+```bash
+bun tools/audit_attachments.ts take.json attachment-report.json attachment-report.html
+```
+
+The HTML works offline. Inspect the coverage and worst gap on each link, then
+filter the frame list to red ticks. The JSON has every failed frame in
+`frameIssues` as well as the summarized first and worst results. The command
+returns 1 for a red take. The library accepts an optional issue callback for
+tools that need the exact ticks while processing a stream.

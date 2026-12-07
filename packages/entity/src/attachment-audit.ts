@@ -37,11 +37,17 @@ export interface AttachmentSample extends FrameSite {
 
 export type AttachmentErrorCode = "missing-anchor" | "bad-anchor" | "attachment-gap";
 
-interface AttachmentIdentity {
+export interface AttachmentIdentity {
   readonly id: string;
   readonly child: string;
   readonly parent: string;
   readonly toleranceM: number;
+}
+
+export interface AttachmentFrameIssue extends AttachmentIdentity, FrameSite {
+  readonly code: AttachmentErrorCode;
+  readonly anchors?: readonly string[];
+  readonly measurement?: AttachmentSample;
 }
 
 export interface AttachmentAuditError extends AttachmentIdentity {
@@ -98,7 +104,9 @@ type AuditState = {
   worst: AttachmentSample | null;
 };
 
-function addError(state: AuditState, code: AttachmentErrorCode, first: AttachmentAuditError["first"]) {
+function addError(state: AuditState, code: AttachmentErrorCode, first: AttachmentAuditError["first"],
+  onIssue?: (issue: AttachmentFrameIssue) => void) {
+  onIssue?.({ ...state.identity, ...first, code });
   const previous = state.errors.get(code);
   const measurement = first.measurement;
   const worst = measurement && (!previous?.worst || measurement.gapM > previous.worst.gapM)
@@ -117,6 +125,7 @@ function addError(state: AuditState, code: AttachmentErrorCode, first: Attachmen
 export function auditAttachments(
   declarations: readonly AttachmentDeclaration[],
   frames: Iterable<AttachmentFrame>,
+  onIssue?: (issue: AttachmentFrameIssue) => void,
 ): AttachmentAuditReport {
   if (!declarations.length) throw new RangeError("An attachment audit needs at least one declaration");
   const seen = new Set<string>();
@@ -154,7 +163,7 @@ export function auditAttachments(
         if (required) {
           const absent = [!childAnchor ? child : undefined, !parentAnchor ? parent : undefined]
             .filter((name): name is string => name !== undefined);
-          addError(entry, "missing-anchor", { ...site, anchors: absent });
+          addError(entry, "missing-anchor", { ...site, anchors: absent }, onIssue);
         } else {
           entry.skipped += 1;
         }
@@ -166,7 +175,7 @@ export function auditAttachments(
       if (!finitePoint(childAnchor.p)) invalid.push(child);
       if (!finitePoint(parentAnchor.p) || (entry.hasOffset && !parentBasis(axes))) invalid.push(parent);
       if (invalid.length) {
-        addError(entry, "bad-anchor", { ...site, anchors: invalid });
+        addError(entry, "bad-anchor", { ...site, anchors: invalid }, onIssue);
         continue;
       }
 
@@ -179,14 +188,14 @@ export function auditAttachments(
       const actual: AttachmentPoint = [...childAnchor.p];
       const gapM = Math.hypot(actual[0] - expected[0], actual[1] - expected[1], actual[2] - expected[2]);
       if (!Number.isFinite(gapM)) {
-        addError(entry, "bad-anchor", { ...site, anchors: [child, parent] });
+        addError(entry, "bad-anchor", { ...site, anchors: [child, parent] }, onIssue);
         continue;
       }
 
       const measurement = { ...site, actual, expected, gapM };
       entry.samples += 1;
       if (!entry.worst || gapM > entry.worst.gapM) entry.worst = measurement;
-      if (gapM > toleranceM) addError(entry, "attachment-gap", { ...site, measurement });
+      if (gapM > toleranceM) addError(entry, "attachment-gap", { ...site, measurement }, onIssue);
     }
   }
 
