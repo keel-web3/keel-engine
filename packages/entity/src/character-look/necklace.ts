@@ -9,6 +9,7 @@
 //
 // Render: link geometry up close (cable, curb, rope, box, snake, bead, figaro), a thin tube at mid and a fine line far,
 // picked from the screen tier by name (the caller reads SCREEN_TIERS); a contact strip lies under it where it rests.
+import { lineTensileCorrection, resolveFlexibleLine, type FlexibleLineMaterial, type FlexibleLineRecipe } from "../flexible-line.ts";
 import { fnv1a32 } from "@keel-engine/core";
 import type { Stream } from "@keel-engine/core";
 import { choiceStream } from "../species.ts";
@@ -72,6 +73,7 @@ export interface NecklaceSpec {
   /** overall chain width (m) */
   readonly gauge: number;
   readonly metal: NecklaceMetal;
+  readonly line?: FlexibleLineRecipe;
   readonly pendant: PendantSpec;
 }
 
@@ -142,7 +144,7 @@ function pendantOf(kind: PendantKind, size: number, gpc = PENDANT_SIZE[kind][2])
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(7) : x));
 /** The necklace's stage key: what the chain sim and its geometry read (a metal colour is material only). */
 export function necklaceKey(s: NecklaceSpec | null): string {
-  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass] : null)).toString(16).padStart(8, "0");
+  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass, ...(s.line ? [s.line] : [])] : null)).toString(16).padStart(8, "0");
 }
 
 // ---------------------------------------------------------------- the chain sim
@@ -184,6 +186,8 @@ export interface ChainSimOptions {
   readonly iterations?: number;
   /** Nape contact for a loop retained by a tucked collar. Metres in shell space. */
   readonly napeSupport?: { readonly point: V3; readonly reach: number };
+  readonly guides?: readonly { readonly phase: number; readonly point: V3; readonly reach: number }[];
+  readonly line?: FlexibleLineRecipe;
 }
 
 /**
@@ -208,6 +212,10 @@ export class ChainSim {
   private readonly contact: Uint8Array;
   private readonly gravity: V3;
   private readonly iterations: number;
+  private readonly lineMaterial: FlexibleLineMaterial | undefined;
+  private readonly tensionImpulse: Float64Array;
+  private readonly guides: readonly { readonly index: number; readonly point: V3; readonly reach: number }[];
+  private inverseStepSquared = 240 ** 2;
   /** frozen rest (after freeze()): positions, up to CONTACTS contacts per node (kind 1 plane: point + normal; 2 sphere:
    *  centre + radius), tether reach, friction */
   private frozen: { rest: Float64Array; ck: Uint8Array; cp: Float64Array; cn: Float64Array; cr: Float64Array; reach: Float64Array; fs: Float64Array; fk: Float64Array } | null = null;
@@ -236,7 +244,10 @@ export class ChainSim {
     this.prev = new Float64Array(m * 3);
     this.contact = new Uint8Array(m);
     // inverse masses: links share the chain's mass; the pendant is heavy against them
-    const link = Math.max(1e-6, chainLinearMass(spec) * this.rest);
+    const line = opts.line ?? spec.line;
+    this.lineMaterial = line ? resolveFlexibleLine(line) : undefined;
+    this.tensionImpulse = new Float64Array(m);
+    const link = Math.max(1e-6, (this.lineMaterial?.massPerM ?? chainLinearMass(spec)) * this.rest);
     this.inv = new Float64Array(m).fill(1 / link);
     // (the pendant's weight pulls the front into its V; in the constraints it counts at most 8 links, past which a
     // position solver stops converging and the links stretch: 8 already holds the front where the full mass would)
@@ -247,6 +258,11 @@ export class ChainSim {
     if (nape && (!nape.point.every(Number.isFinite) || !Number.isFinite(nape.reach) || nape.reach < 0)) {
       throw new RangeError("Invalid necklace nape support");
     }
+    this.guides = [...(nape ? [{ ...nape, phase: .5 }] : []), ...(opts.guides ?? [])].map(guide => {
+      if (!Number.isFinite(guide.phase) || guide.phase < 0 || guide.phase >= 1 || !guide.point.every(Number.isFinite)
+          || !Number.isFinite(guide.reach) || guide.reach < 0) throw new RangeError("Invalid necklace contact guide");
+      return { index: Math.round(this.n * guide.phase) % this.n, point: guide.point, reach: guide.reach };
+    });
     this.putOn();
   }
 
@@ -335,17 +351,24 @@ export class ChainSim {
     const vx = px - this.prev[i]!, vy = py - this.prev[i + 1]!, vz = pz - this.prev[i + 2]!;
     const vn = vx * nx + vy * ny + vz * nz;
     const tx = vx - vn * nx, ty = vy - vn * ny, tz = vz - vn * nz, tl = Math.sqrt(tx * tx + ty * ty + tz * tz);
-    const k2 = tl < 1e-12 ? 0 : tl <= fs * pen ? 1 : Math.min(1, (fk * pen) / tl);
+    const frictionScale = this.lineMaterial?.contactFrictionScale ?? 1;
+    const k2 = tl < 1e-12 ? 0 : tl <= fs * pen * frictionScale ? 1 : Math.min(1, (fk * pen * frictionScale) / tl);
     this.pos[i] = px - tx * k2; this.pos[i + 1] = py - ty * k2; this.pos[i + 2] = pz - tz * k2;
   }
 
   private link(a: number, b: number, len: number): void {
     const ia = a * 3, ib = b * 3;
     const dx = this.pos[ib]! - this.pos[ia]!, dy = this.pos[ib + 1]! - this.pos[ia + 1]!, dz = this.pos[ib + 2]! - this.pos[ia + 2]!;
-    const d2 = dx * dx + dy * dy + dz * dz;
-    if (d2 <= len * len || d2 < 1e-24) return;
-    const d = Math.sqrt(d2);   // (a chain: never stretches, bunches freely)
-    const wa = this.inv[a]!, wb = this.inv[b]!, c = (d - len) / d / (wa + wb);
+    const distance = Math.hypot(dx,dy,dz);
+    if (distance < 1e-12) return;
+    const slot = b === this.n ? this.n : a;
+    const previous = this.lineMaterial ? this.tensionImpulse[slot]! : 0;
+    if (distance <= len && previous === 0) return;
+    const wa = this.inv[a]!, wb = this.inv[b]!;
+    const alpha = this.lineMaterial ? len / this.lineMaterial.axialRigidityN * this.inverseStepSquared : 0;
+    const impulse = lineTensileCorrection(distance - len, wa + wb, alpha, previous);
+    this.tensionImpulse[slot] += impulse;
+    const c = impulse / distance;
     this.pos[ia] = this.pos[ia]! + dx * c * wa; this.pos[ia + 1] = this.pos[ia + 1]! + dy * c * wa; this.pos[ia + 2] = this.pos[ia + 2]! + dz * c * wa;
     this.pos[ib] = this.pos[ib]! - dx * c * wb; this.pos[ib + 1] = this.pos[ib + 1]! - dy * c * wb; this.pos[ib + 2] = this.pos[ib + 2]! - dz * c * wb;
   }
@@ -361,16 +384,24 @@ export class ChainSim {
   }
 
   private supportNape(): void {
-    const support = this.opts.napeSupport;
-    if (!support) return;
-    const back = Math.round(this.n / 2), i = back * 3;
-    const [x,y,z] = support.point;
-    const dx = this.pos[i]! - x, dy = this.pos[i + 1]! - y, dz = this.pos[i + 2]! - z;
-    const distance = Math.hypot(dx,dy,dz);
-    if (distance > support.reach) {
-      const scale = support.reach / distance;
-      this.pos[i] = x + dx*scale; this.pos[i+1] = y + dy*scale; this.pos[i+2] = z + dz*scale;
+    for(const { index, point, reach } of this.guides) {
+      const i = index*3, [x,y,z] = point;
+      const dx=this.pos[i]!-x, dy=this.pos[i+1]!-y, dz=this.pos[i+2]!-z;
+      const distance=Math.hypot(dx,dy,dz);
+      if(distance<=reach)continue;
+      const scale=reach/distance;
+      this.pos[i]=x+dx*scale; this.pos[i+1]=y+dy*scale; this.pos[i+2]=z+dz*scale;
     }
+  }
+
+  /** Peak tensile force estimate in newtons from the last solver substep. */
+  tension(): { peakN: number; span: number; strain: number; overReviewLimit: boolean } {
+    let peakN=0, span=0;
+    for(let i=0;i<this.count;i++){
+      const value=this.tensionImpulse[i]!*this.inverseStepSquared;
+      if(value>peakN){peakN=value;span=i;}
+    }
+    return {peakN,span,strain:this.stretch(),overReviewLimit:peakN>((this.opts.line ?? this.spec.line)?.reviewTensionN ?? Infinity)};
   }
 
   private solve(iterations: number, friction: boolean): void {
@@ -389,6 +420,8 @@ export class ChainSim {
 
   private substep(dt: number, accel: V3, damping: number, iterations: number, friction = true): void {
     const m3 = this.count * 3, g = this.gravity, P = this.pos, Q = this.prev;
+    this.inverseStepSquared = 1/(dt*dt);
+    this.tensionImpulse.fill(0);
     const ax = (g[0] - accel[0]) * dt * dt, ay = (g[1] - accel[1]) * dt * dt, az = (g[2] - accel[2]) * dt * dt;
     for (let i = 0; i < m3; i += 3) {
       const x = P[i]!, y = P[i + 1]!, z = P[i + 2]!;
@@ -420,7 +453,7 @@ export class ChainSim {
       for (let i = 0; i < this.pos.length; i++) mv = Math.max(mv, Math.abs(this.pos[i]! - this.prev[i]!));
       if (s > 120 && mv < tol) break;
     }
-    for (let r = 0; r < 40 && this.stretch() > 0.003; r++) { this.prev.set(this.pos); this.solve(20, false); }
+    for (let r = 0; r < 40 && this.stretch() > 0.003; r++) { this.prev.set(this.pos); this.tensionImpulse.fill(0); this.solve(20, false); }
     this.prev.set(this.pos);
     return s + 1;
   }

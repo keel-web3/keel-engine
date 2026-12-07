@@ -183,3 +183,33 @@ must follow its solved ankle. The denim overlap can slide as the hips load
 onto the cushion. The unfaded attachment target is a strain diagnostic during
 that transition, so a large distance there warrants inspecting the drawn seam
 and the allowed slide as separate measurements.
+
+## Move flexible accessories with the world
+
+Flexible accessories can share a `FlexibleLineRecipe` from
+`@keel-engine/entity/flexible-line`. Start with the metal, fibre or elastic
+profile and override mass per metre, axial rigidity, velocity drag or contact
+friction for the actual piece. The scene owns gravity and its medium drag.
+The necklace solver expresses gravity and wearer acceleration in torso space,
+applies tensile constraints to each link and respects collar contact guides.
+Slack links carry no compression force.
+
+The solver exposes the estimated peak tensile force in newtons, its link
+index, maximum fractional stretch and whether the force crossed the recipe's
+review threshold. Supply known material or fixture limits before using them
+as a gate. Contact clearance, the rendered pendant and the visible necklace
+silhouette remain separate evidence.
+
+```ts
+const chain = {
+  material: "metal",
+  massPerM: .012,
+  axialRigidityN: 340,
+  velocityDragPerS: 5.6,
+  reviewTensionN: .3,
+} as const;
+
+const lunarStage = { gravity: [0, -1.62, 0], mediumDragPerS: 0 } as const;
+// SKYWAY uses the same world value to settle and pose the equipped piece.
+driver.setNecklaceWorld(lunarStage);
+```

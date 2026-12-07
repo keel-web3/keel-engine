@@ -121,3 +121,17 @@ test("a tucked loop retained at the nape stays attached during settling and moti
   assert.ok(measure() <= reach + 1e-8);
   assert.throws(() => new ChainSim(HER_NECKLACE, shell, NECK, { friction, napeSupport: { point, reach: -.1 } }), /Invalid necklace nape support/);
 });
+
+test("scene gravity drives measured load on the same supported recipe", () => {
+  const unsupportedShell = {d:() => 10};
+  const nape = { point: [0,.22,-.07] as [number,number,number], reach:.004 };
+  const line = {material:"metal" as const,reviewTensionN:.0001};
+  const solve = (g: number) => {
+    const chain=new ChainSim(HER_NECKLACE,unsupportedShell,NECK,{friction,napeSupport:nape,line,gravity:[0,-g,0]});
+    for(let i=0;i<480;i++)chain.step(1/240,[0,0,0],.91,30);
+    return chain.tension();
+  };
+  const earth = solve(9.81), moon = solve(1.62);
+  assert.ok(earth.peakN > moon.peakN);
+  assert.ok(earth.overReviewLimit);
+});
