@@ -52,7 +52,7 @@ export function buildRadialContact(
  * same rendered profile that makes the band. Each angular sample owns a
  * radius/height section of the ribbon, with wraparound interpolation. */
 export function buildRadialRibbonContact(
-  profile: ArrayLike<number>, sectors: number, rows: number, axisZ: number, thicknessM: number,
+  profile: ArrayLike<number>, sectors: number, rows: number, axisZ: number, thicknessM: number, coveredDepthM = 0,
 ) {
   if (sectors < 8 || rows < 2 || profile.length !== sectors*rows*2 || !(thicknessM > 0)) {
     throw new RangeError("Invalid radial ribbon contact");
@@ -74,6 +74,12 @@ export function buildRadialRibbonContact(
       distance=Math.min(distance,(radial-r-u*dr)**2+(y-h-u*dh)**2);
       r=rr;h=hh;
     }
-    return Math.sqrt(distance)-thicknessM/2;
+    const ribbon = Math.sqrt(distance)-thicknessM/2;
+    if (coveredDepthM <= 0) return ribbon;
+    // Let an over-layer rest across a snug folded edge instead of
+    // entering the under-layer through the space between seam and body.
+    // The exclusion ends at the last row of the actual radius profile.
+    const covered = Math.max(radial-r,y-h,h-coveredDepthM-y);
+    return Math.min(ribbon,covered);
   };
 }
