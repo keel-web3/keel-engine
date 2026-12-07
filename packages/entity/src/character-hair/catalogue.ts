@@ -4,8 +4,8 @@
 // character: texture, colour, part, bangs, exact lengths...). No style is gendered: every entry applies to every base,
 // and seeding (hairOf) draws every field from the full range on both frames, weighted by base but never excluding.
 //
-// Batch 1 (the most common styles). Batch 2/3 (half-up, pigtails, braids, quiff/pompadour, shag/wolf, mullet; coily
-// families, twists, locs, cornrows, crown braid, mohawk) are planned in pairing/NOTES.md.
+// New guide programs are available as explicit commissions without expanding
+// the published catalogue or its seeded defaults.
 import type { HairStyle, HairPins } from "./recipe.ts";
 
 export interface StyleEntry {
@@ -74,7 +74,26 @@ export const STYLE_CATALOGUE: readonly StyleEntry[] = [
 ];
 
 export const STYLE_IDS: readonly string[] = STYLE_CATALOGUE.map((s) => s.id);
-export function styleEntry(id: string): StyleEntry | undefined { return STYLE_CATALOGUE.find((s) => s.id === id); }
+export const EXTENDED_STYLE_CATALOGUE: readonly StyleEntry[] = [
+  e("hair.style.mohawk.classic", "A tall, narrow crest from forehead to nape with shaved sides.", ["narrow continuous upright crest", "close-shaved sides"], { cut:"mohawk", tie:"none", texture:"straight", volume:.88 }, ["length", "density"]),
+  e("hair.style.fauxhawk.classic", "A shorter raised centre ridge blended into tapered sides.", ["soft wide ridge", "tapered side texture"], { cut:"fauxhawk", tie:"none", volume:.66 }, ["length", "texture", "curl", "frizz"]),
+  e("hair.style.pigtails.high", "Two separate high loose tails with a clean centre part.", ["symmetrical side gathers", "two loose lengths"], { cut:"long", tie:"pigtails" }, ["length", "texture", "curl"]),
+  e("hair.style.pigtails.braided", "Two braided tails gathered high on opposite sides.", ["two separate braids", "divided scalp gather"], { cut:"long", tie:"braided-pigtails", frizz:.08 }, ["length", "texture"]),
+  e("hair.style.braid.french", "An integrated French braid from crown to nape and a single braided length.", ["raised centre braid feeds from the scalp", "one tapered low tail"], { cut:"long", tie:"french-braid", frizz:.06 }, ["length", "texture"]),
+  e("hair.style.cornrows.straight-back", "Close parallel braids following the scalp from front to nape.", ["parallel scalp tracks", "exposed parts between rows"], { cut:"cornrows", tie:"none", frizz:.03 }, ["length", "density"]),
+  e("hair.style.box-braids.shoulder", "Hanging individual braids rooted in discrete scalp sections.", ["separate draping braids", "small sectioned parts"], { cut:"box-braids", tie:"none", frizz:.04 }, ["length", "density"]),
+];
+
+/** Rounded synthetic curls for an explicitly commissioned costume wig. Dye comes from the look recipe. */
+export const CLOWN_WIG_STYLE: Partial<HairStyle> = {
+  cut:"afro", tie:"none", texture:"curly", curl:{radius:.010,pitch:.028},
+  length:{top:.26,front:.24,sides:.255,back:.25}, volume:1, density:1.18, frizz:.09,
+  recession:0, thinning:0, part:{kind:"none",x:0},
+};
+
+export function styleEntry(id: string): StyleEntry | undefined {
+  return STYLE_CATALOGUE.find(s => s.id === id) ?? EXTENDED_STYLE_CATALOGUE.find(s => s.id === id);
+}
 /** Pins for a named style (merged under any explicit style pins). */
 export function stylePins(id: string, over: Partial<HairStyle> = {}): HairPins {
   const s = styleEntry(id);
@@ -83,7 +102,7 @@ export function stylePins(id: string, over: Partial<HairStyle> = {}): HairPins {
 }
 /** The catalogue name of a style (the most specific entry whose pins it matches; tie and bangs before the cut). */
 export function styleIdOf(st: HairStyle): string {
-  const tieId = { "high-ponytail": "hair.style.ponytail.high", ponytail: "hair.style.ponytail.mid", "low-ponytail": "hair.style.ponytail.low", bun: st.frizz >= 0.6 ? "hair.style.bun.messy" : "hair.style.bun.top", "low-bun": "hair.style.bun.low", "top-knot": "hair.style.top-knot.man-bun", braid: "hair.style.braid.single", none: "" }[st.tie];
+  const tieId = { "high-ponytail": "hair.style.ponytail.high", ponytail: "hair.style.ponytail.mid", "low-ponytail": "hair.style.ponytail.low", bun: st.frizz >= 0.6 ? "hair.style.bun.messy" : "hair.style.bun.top", "low-bun": "hair.style.bun.low", "top-knot": "hair.style.top-knot.man-bun", braid: "hair.style.braid.single", pigtails: "hair.style.pigtails.high", "braided-pigtails": "hair.style.pigtails.braided", "french-braid": "hair.style.braid.french", none: "" }[st.tie];
   if (tieId) return tieId;
   switch (st.cut) {
     case "long": return "hair.style.long.loose";
@@ -100,5 +119,9 @@ export function styleIdOf(st: HairStyle): string {
     case "afro": return "hair.style.afro.round";
     case "bald": return "hair.style.bald.shaved";
     case "shag": return "hair.style.shag.classic";
+    case "mohawk": return "hair.style.mohawk.classic";
+    case "fauxhawk": return "hair.style.fauxhawk.classic";
+    case "cornrows": return "hair.style.cornrows.straight-back";
+    case "box-braids": return "hair.style.box-braids.shoulder";
   }
 }

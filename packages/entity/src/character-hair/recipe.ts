@@ -15,11 +15,15 @@ import { choiceStream } from "../species.ts";
 import type { WrapFitRecipe } from "../wrap-fit.ts";
 
 export const CUTS = ["long", "mid", "lob", "bob", "shag", "pixie", "crop", "quiff", "slick-back", "undercut", "buzz", "fade", "afro", "bald"] as const;
-export type Cut = (typeof CUTS)[number];
+export const EXTENDED_CUTS = ["mohawk", "fauxhawk", "cornrows", "box-braids"] as const;
+export const HAIR_CUTS_V2 = [...CUTS, ...EXTENDED_CUTS] as const;
+export type Cut = (typeof HAIR_CUTS_V2)[number];
 export const TEXTURES = ["straight", "wavy", "curly", "coily"] as const;
 export type Texture = (typeof TEXTURES)[number];
 export const TIES = ["none", "ponytail", "high-ponytail", "low-ponytail", "bun", "low-bun", "top-knot", "braid"] as const;
-export type Tie = (typeof TIES)[number];
+export const EXTENDED_TIES = ["pigtails", "braided-pigtails", "french-braid"] as const;
+export const HAIR_TIES_V2 = [...TIES, ...EXTENDED_TIES] as const;
+export type Tie = (typeof HAIR_TIES_V2)[number];
 export const PARTS = ["centre", "left", "right", "none"] as const;
 export type PartKind = (typeof PARTS)[number];
 export const BANGS = ["none", "blunt", "curtain", "side-swept", "wispy", "micro"] as const;
@@ -132,7 +136,7 @@ export function shrinkage(s: Pick<HairStyle, "texture" | "curl">): number {
 }
 
 /** Tie points (head space) by tie: where the elastic sits. */
-export const TIE_POINTS: Record<Exclude<Tie, "none">, V3> = {
+export const TIE_POINTS: Record<Exclude<(typeof TIES)[number], "none">, V3> = {
   ponytail: [0, 0.012, -0.124],
   "high-ponytail": [0, 0.068, -0.108],
   "low-ponytail": [0, -0.038, -0.112],
@@ -173,21 +177,28 @@ function cutLengths(cut: Cut, r: Stream, tex: Texture): HairStyle["length"] {
     case "fade": { const t = b(0.02, 0.05); return { top: t, front: t * b(1, 1.25), sides: b(0.004, 0.012), back: b(0.004, 0.012) }; }
     case "afro": { const t = tex === "coily" ? b(0.12, 0.22) : b(0.1, 0.16); return { top: t, front: t * b(0.8, 0.95), sides: t * b(0.85, 1), back: t }; }
     case "bald": return { top: 0.0008, front: 0.0008, sides: b(0.002, 0.005), back: b(0.002, 0.005) };
+    case "mohawk": { const t = b(0.058, 0.094); return { top: t, front: t, sides: b(0.001, 0.0025), back: t * 0.70 }; }
+    case "fauxhawk": { const t = b(0.032, 0.049); return { top: t, front: t, sides: b(0.008, 0.014), back: t * 0.52 }; }
+    case "cornrows": { const t = b(0.12, 0.17); return { top: t, front: t, sides: t * 0.8, back: t }; }
+    case "box-braids": { const t = b(0.21, 0.29); return { top: t, front: t * 0.9, sides: t * 0.95, back: t }; }
   }
 }
 
 function seedStyle(seed: unknown, frame: Frame, pins: Partial<HairStyle>): HairStyle {
   const s = (f: string) => choiceStream(seed, "hair.style." + f);
   const cut = pins.cut ?? s("cut").weighted(CUT_W[frame]);
+  const braidCut = cut === "cornrows" || cut === "box-braids";
+  const hawk = cut === "mohawk" || cut === "fauxhawk";
   const short = ["pixie", "crop", "quiff", "undercut", "buzz", "fade", "bald"].includes(cut);
-  const texture = pins.texture ?? (cut === "afro" ? (s("texture").chance(0.75) ? "coily" : "curly") : cut === "slick-back" ? "straight" : s("texture").weighted(TEXTURE_W));
+  const texture = pins.texture ?? (braidCut ? "coily" : cut === "afro" ? (s("texture").chance(0.75) ? "coily" : "curly") : cut === "slick-back" ? "straight" : s("texture").weighted(TEXTURE_W));
   const cr = CURL_RANGES[texture], c = s("curl");
   const curl = pins.curl ?? { radius: c.between(cr.radius[0], cr.radius[1]), pitch: c.between(cr.pitch[0], cr.pitch[1]) };
   const length = pins.length ?? cutLengths(cut, s("length"), texture);
   const tieable = (cut === "long" || cut === "mid") && length.back > 0.22;
   const tie = pins.tie ?? (tieable ? s("tie").weighted(TIE_W) : "none");
+  const doubleTie = tie === "pigtails" || tie === "braided-pigtails";
   const pk = s("part");
-  const part = pins.part ?? (cut === "slick-back" || cut === "afro" || cut === "buzz" || cut === "bald" || tie === "top-knot"
+  const part = pins.part ?? (doubleTie ? {kind: "centre" as const, x: 0} : hawk || braidCut || tie === "french-braid" || cut === "slick-back" || cut === "afro" || cut === "buzz" || cut === "bald" || tie === "top-knot"
     ? { kind: "none" as const, x: 0 }
     : (() => { const kind = pk.weighted<PartKind>(W([["centre", 4], ["left", 3], ["right", 3], ["none", short ? 3 : 1]])); return { kind, x: kind === "centre" ? pk.between(-0.006, 0.006) : kind === "left" ? pk.between(0.022, 0.04) : kind === "right" ? -pk.between(0.022, 0.04) : 0 }; })());
   const bg = s("bangs");
@@ -279,6 +290,7 @@ export function validateHair(r: HairRecipe): HairIssue[] {
   const s = r.style, L = s.length;
   for (const [k, v] of Object.entries(L)) if (!(v >= 0 && v <= 1.0)) out.push({ check: "length", detail: `${k} ${v}` });
   if (s.tie !== "none" && L.back < 0.18) out.push({ check: "tie", detail: `a ${s.tie} needs >= 18 cm at the back (${L.back.toFixed(3)})` });
+  if (s.tie !== "none" && (EXTENDED_CUTS as readonly string[]).includes(s.cut)) out.push({ check: "tie", detail: `${s.cut} already defines its own groom` });
   if (s.curl.radius < 0 || s.curl.radius > 0.03) out.push({ check: "curl", detail: `radius ${s.curl.radius}` });
   if (s.curl.radius > 0 && s.curl.pitch < 0.004) out.push({ check: "curl", detail: `pitch ${s.curl.pitch}` });
   if (s.drape !== undefined && !(DRAPES as readonly string[]).includes(s.drape)) out.push({ check: "drape", detail: `"${s.drape}" is not one of ${DRAPES.join(", ")}` });
