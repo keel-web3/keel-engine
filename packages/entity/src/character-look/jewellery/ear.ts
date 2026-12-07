@@ -62,13 +62,19 @@ export interface EarringSpec {
   /** pave: a row of tiny stones on a huggie / climber */
   readonly pave: boolean;
 }
-export interface Piercing { readonly site: EarSiteName; readonly item: EarringSpec }
+/** Optional recipe controls in metres, relative to the anatomical site. */
+export interface EarAnchor {
+  readonly padding?: number;
+  readonly offset?: readonly [up: number, forward: number];
+}
+export interface Piercing { readonly site: EarSiteName; readonly item: EarringSpec; readonly anchor?: EarAnchor }
 export interface EarJewellery { readonly L: readonly Piercing[]; readonly R: readonly Piercing[] }
 
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(6) : x));
 /** The stage key: what the geometry and the sim read (the metal's colour is material only). */
 export function earringKey(e: EarJewellery): string {
-  const strip = (p: Piercing) => [p.site, p.item.kind, p.item.size, p.item.gauge, p.item.stone?.kind ?? null, p.item.stone?.size ?? null, p.item.stone?.setting ?? null, p.item.ornament, p.item.pave];
+  const strip = (p: Piercing) => [p.site, p.item.kind, p.item.size, p.item.gauge, p.item.stone?.kind ?? null, p.item.stone?.size ?? null, p.item.stone?.setting ?? null, p.item.ornament, p.item.pave,
+    ...(p.anchor ? [[p.anchor.padding ?? null, p.anchor.offset ?? null]] : [])];
   return fnv1a32(canon([e.L.map(strip), e.R.map(strip)])).toString(16).padStart(8, "0");
 }
 export const earringMaterialKey = (e: EarJewellery): string => fnv1a32(canon([e.L, e.R].map((s) => s.map((p) => [p.item.metal, p.item.stone?.colour])))).toString(16).padStart(8, "0");
@@ -193,8 +199,11 @@ export interface EarModel {
   thickness(p: V3): number;
   /** Exact lobe tissue at a proposed hole, or null when the vertex surface cannot hold it. */
   measureLobe?(guess: V3): { p: V3; n: V3; thick: number } | null;
+  /** Intersections with the lobe flap in head space, along the outward X ray. */
+  lobeRay?(y: number, z: number): { outer: number; inner: number } | null;
 }
 export interface Site { readonly name: EarSiteName; readonly side: "L" | "R"; /** hole centre */ readonly p: V3; /** hole axis out of the ear */ readonly n: V3; readonly up: V3; readonly thick: number; readonly frame: Frame }
+export interface EarSiteFit extends EarAnchor { readonly gauge?: number }
 
 function siteGuess(m: EarModel, name: EarSiteName): V3 {
   const out = m.side === "L" ? 1 : -1;
@@ -209,13 +218,45 @@ function siteGuess(m: EarModel, name: EarSiteName): V3 {
 }
 
 /** Fit a real character's hole without falling back to a nearby patch of cheek. */
-export function fitEarSite(m: EarModel, name: EarSiteName): Site | null {
-  if (!m.measureLobe || !name.startsWith("lobe")) return resolveSite(m, name);
-  const hit = m.measureLobe(siteGuess(m, name));
+export function fitEarSite(m: EarModel, name: EarSiteName, options: EarSiteFit = {}): Site | null {
+  if (!name.startsWith("lobe")) return resolveSite(m, name);
+  if (!m.lobeRay && !m.measureLobe) return resolveSite(m, name);
+  const guess = siteGuess(m, name);
+  const hit = m.lobeRay ? measuredLobe(m, name, guess, options) : m.measureLobe!(guess);
   if (!hit) return null;
   const { n, thick } = hit;
   const p = sub(hit.p, scl(n, thick / 2));
   return { name, side: m.side, p, n, up: [0, 1, 0], thick, frame: frameOf(p, n, [0, 1, 0]) };
+}
+
+function measuredLobe(m: EarModel, name: EarSiteName, guess: V3, options: EarSiteFit): { p: V3; n: V3; thick: number } | null {
+  const bounded = (v: number | undefined, lo: number, hi: number, fallback: number) =>
+    v !== undefined && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
+  const gauge = bounded(options.gauge, ...EAR_RANGES.gauge, EAR_RANGES.gauge[0]);
+  const padding = bounded(options.padding, 0, .0012, .00035);
+  const edge = gauge * .5 + padding;
+  const minimum = Math.max(.0012, gauge + 2 * padding);
+  const out = m.side === "L" ? 1 : -1;
+  const targetY = guess[1] + (name === "lobe1" ? -.0018 : .0018) + bounded(options.offset?.[0], -.0015, .0015, 0);
+  const targetZ = guess[2] + bounded(options.offset?.[1], -.003, .003, 0);
+  const measure = (y: number, z: number) => {
+    const ray = m.lobeRay!(y, z);
+    if (!ray || !Number.isFinite(ray.outer + ray.inner) || ray.outer < out * m.lobe[0] - .009) return null;
+    const thick = ray.outer - ray.inner;
+    return thick >= minimum && thick <= .014 ? { outer: ray.outer, thick } : null;
+  };
+  let best: { p: V3; n: V3; thick: number } | null = null;
+  let error = Infinity;
+  for (let j = -3; j <= 3; j++) for (let k = -10; k <= 10; k++) {
+    const y = targetY + j * .0005, z = targetZ + k * .0005;
+    const ray = measure(y, z);
+    if (!ray) continue;
+    const cost = (2 * j * j + .5 * k * k) * .00015 - Math.min(ray.thick, .007) * .8;
+    if (cost >= error || !measure(y - edge, z) || !measure(y + edge, z) || !measure(y, z - edge) || !measure(y, z + edge)) continue;
+    error = cost;
+    best = { p: [out * ray.outer, y, z], n: [out, 0, 0], thick: ray.thick };
+  }
+  return best;
 }
 
 export function resolveSite(m: EarModel, name: EarSiteName): Site {
@@ -269,12 +310,20 @@ export function hoopPath(Rc: number, gap = 0.04, n = 56): V3[] {
   return out;
 }
 
-export interface EarParts { readonly parts: readonly Part[]; /** item-space centre of mass (m) */ readonly com: V3; readonly mass: number }
+export interface EarParts {
+  readonly parts: readonly Part[];
+  /** Fine links whose authored radius can be passed to a wire-coverage renderer. */
+  readonly wireParts?: readonly { part: Part; radius: number }[];
+  /** Item-space centre of mass (m). */
+  readonly com: V3;
+  readonly mass: number;
+}
 
 /** An earring's parts in item space. drop: nodes (item space, anchor first) from the sim, else a straight hang. */
 export function earringParts(spec: EarringSpec, thick: number, o: { nodes?: readonly V3[]; tissueFrame?: Frame; climber?: readonly V3[] } = {}): EarParts {
   const parts: Part[] = [];
   const g = spec.gauge, mass = earringMass(spec);
+  let wireParts: { part: Part; radius: number }[] | undefined;
   let com: V3 = [0, 0, 0];
   const front = thick / 2;
   switch (spec.kind) {
@@ -338,11 +387,24 @@ export function earringParts(spec: EarringSpec, thick: number, o: { nodes?: read
       parts.push(part("metal", head));
       const nodes = o.nodes ?? defaultNodes(spec, 0);
       const chain = empty();
-      append(chain, tube(nodes, 0.00026, 5, { caps: true }));
+      append(chain, tube(nodes, DROP_WIRE_RADIUS, 5, { caps: true }));
       append(chain, torusRing(nodes[0]!, 0.0016, 0.00026));
-      parts.push(part("metal", chain));
+      const chainPart = part("metal", outwardDropTube(chain));
+      parts.push(chainPart);
+      wireParts = [{ part: chainPart, radius: DROP_WIRE_RADIUS }];
       const end = nodes[nodes.length - 1]!, up = nrm(sub(nodes[nodes.length - 2] ?? [0, 1, 0], end));
-      parts.push(...ornamentParts(spec, end, up, o.tissueFrame));
+      const ornament = ornamentParts(spec, end, up, o.tissueFrame);
+      if (spec.ornament === "bar") {
+        parts.push(...ornament, ...barDropBails(spec, thick, nodes, ornament[0]!));
+      } else {
+        const pin = spec.ornament !== "none" ? ornament.pop() : undefined;
+        parts.push(...ornament);
+        if (pin) {
+          const pinPart = { ...pin, ...outwardDropTube(pin) };
+          parts.push(pinPart);
+          wireParts.push({ part: pinPart, radius: DROP_WIRE_RADIUS });
+        }
+      }
       com = end;
       break;
     }
@@ -362,9 +424,48 @@ export function earringParts(spec: EarringSpec, thick: number, o: { nodes?: read
       break;
     }
   }
-  return { parts, com, mass };
+  return { parts, ...(wireParts ? { wireParts } : {}), com, mass };
 }
+const DROP_WIRE_RADIUS = .00026;
 function torusRing(c: V3, R: number, r: number): MeshArrays { return tube(arc(c, [1, 0, 0], [0, 0, 1], R * 0.5, 0, Math.PI * 2, 14), r, 5, { closed: true }); }
+
+/** Keep the wire's supplied surface normals on its visible front faces. */
+function outwardDropTube(m: MeshArrays): MeshArrays {
+  const ix = m.ix.slice();
+  const xyz = (array: number[], i: number): V3 => [array[3 * i]!, array[3 * i + 1]!, array[3 * i + 2]!];
+  for (let i = 0; i < ix.length; i += 3) {
+    const a = ix[i]!, b = ix[i + 1]!, c = ix[i + 2]!, origin = xyz(m.pos, a);
+    const face = crs(sub(xyz(m.pos, b), origin), sub(xyz(m.pos, c), origin));
+    const normal = add(xyz(m.nor, a), add(xyz(m.nor, b), xyz(m.nor, c)));
+    if (dot(face, normal) < 0) { ix[i + 1] = c; ix[i + 2] = b; }
+  }
+  return { ...m, ix };
+}
+
+/** Seat both metal bails into the solid ends of the existing fitted chain. */
+function barDropBails(spec: EarringSpec, thick: number, nodes: readonly V3[], bar: Part): Part[] {
+  const end = nodes[nodes.length - 1]!, prev = nodes[nodes.length - 2]!;
+  const lastLink = sub(prev, end), up = nrm(lastLink);
+  let barTop = -Infinity;
+  for (let i = 0; i < bar.pos.length; i += 3) {
+    const p: V3 = [bar.pos[i]!, bar.pos[i + 1]!, bar.pos[i + 2]!];
+    barTop = Math.max(barTop, dot(sub(p, end), up));
+  }
+  const barRadius = Math.max(.0015, Math.min(.0045, spec.size * .10));
+  const radius = Math.min(.00060, barRadius * .14);
+  const over = Math.min(.0052, len(lastLink) * .64);
+  const inset = Math.min(.0015, barRadius * .30);
+  const lower = tube([
+    add(end, scl(up, over)), add(end, scl(up, over * .82)),
+    end, add(end, scl(up, barTop - inset)),
+  ], i => i === 0 ? Math.min(DROP_WIRE_RADIUS, radius) : radius, 10, { caps: true });
+  const anchor = nodes[0]!, first = sub(nodes[1]!, anchor);
+  const studR = Math.max(.0012, spec.size * .05);
+  const studSeat: V3 = [0, -Math.min(.00115, studR * .52), thick * .5 + .0001 + studR * .48];
+  const upper = tube([studSeat, anchor, add(anchor, scl(nrm(first), Math.min(.0015, len(first) * .3)))],
+    Math.min(.00050, radius * .87), 8, { caps: true });
+  return [part("metal", outwardDropTube(upper)), part("metal", outwardDropTube(lower))];
+}
 
 /** Item-space nodes of a straight hang (anchor under the head, ornament at the end). */
 export function defaultNodes(spec: EarringSpec, lean: number): V3[] {
@@ -405,7 +506,7 @@ function ornamentParts(spec: EarringSpec, end: V3, up: V3, _f?: Frame): Part[] {
     }
     case "none": break;
   }
-  if (spec.ornament !== "none") {
+  if (spec.ornament !== "none" && spec.ornament !== "bar") {
     // The terminal pin overlaps both the chain end and the pendant's head.
     out.push(part("metal", local(tube([[0, .0002, 0], [0, -R * .28, 0]], .00026, 6, { caps:true }))));
   }

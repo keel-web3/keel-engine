@@ -4,7 +4,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
   EARRING_KINDS, EAR_RANGES, DropSim, HoopSim, diagnoseEarJewellery, diagnoseEarring, earringKey, earringParts, earringMass, failed, hoopPath, hoopPoint, YAW_MAX,
-  fitEarSite, resolveSite, seedEarJewellery, solveHoop, channelAngle, toWorld, type BuiltEar, type EarModel, type EarShell, type EarringSpec, type V3,
+  fitEarSite, resolveSite, seedEarJewellery, solveHoop, channelAngle, toWorld, dot, sub, nrm, crs, add, type BuiltEar, type EarModel, type EarShell, type EarringSpec, type V3,
 } from "../src/character-look/jewellery/index.ts";
 
 // A plain head: an ellipsoid, a neck column under it and a shoulder line with a jacket collar standing 1 cm off the neck.
@@ -97,6 +97,60 @@ test("a missing mesh lobe does not fall back to a cheek piercing", () => {
   assert.ok(Math.abs(measured.p[0] - 0.0895) < 1e-8);
   assert.equal(measured.p[2], -0.01);
   assert.equal(fitEarSite({ ...model, measureLobe: () => null }, "lobe1"), null);
+});
+
+test("measured lobe anchors stay on their separate bands and bound recipe adjustments", () => {
+  for (const side of ["L", "R"] as const) {
+    const base = ear(side), model: EarModel = { ...base, lobeRay: () => ({ outer: .092, inner: .086 }) };
+    const first = fitEarSite(model, "lobe1", { gauge: .00121 })!;
+    const second = fitEarSite(model, "lobe2", { gauge: .00117 })!;
+    const third = fitEarSite(model, "lobe3")!;
+    assert.ok(Math.abs(first.p[1] - base.lobe[1] - .0054) < 1e-8);
+    assert.ok(Math.abs(second.p[1] - base.lobe[1] - .0168) < 1e-8);
+    assert.ok(Math.abs(third.p[1] - base.lobe[1] - .0246) < 1e-8);
+    assert.equal(first.n[0], side === "L" ? 1 : -1);
+    const adjusted = fitEarSite(model, "lobe1", { gauge: .00121, padding: .0004, offset: [4, -2] })!;
+    assert.ok(Math.abs(adjusted.p[1] - first.p[1] - .0015) < 1e-8);
+    assert.ok(Math.abs(adjusted.p[2] - first.p[2] + .003) < 1e-8);
+    assert.deepEqual(fitEarSite(model, "tragus", { offset: [4, -2] }), resolveSite(model, "tragus"));
+    assert.equal(fitEarSite({ ...model, lobeRay: () => ({ outer: .092, inner: .0913 }) }, "lobe1"), null);
+    assert.equal(fitEarSite({ ...model, lobeRay: (y) => Math.abs(y - first.p[1]) < .0007 ? { outer: .092, inner: .086 } : null }, "lobe1", { gauge: .00121, padding: .0004 }), null);
+  }
+  const p = { site: "lobe1" as const, item: spec({}) };
+  assert.notEqual(earringKey({ L: [p], R: [] }), earringKey({ L: [{ ...p, anchor: { offset: [.001, 0] } }], R: [] }));
+});
+
+test("Rook's solid bails span the chain ends while the original bar tracks a swung final link", () => {
+  const s = spec({ kind: "drop", size: .04258, gauge: .00121, ornament: "bar" });
+  const thick = .005725447755750373;
+  for (const lean of [0, .42]) {
+    const nodes = [[0, -.0014, .0012], [0, -.01, .0012], [0, -.0186, .0012], [0, -.0272, .0012], [0, -.0358, .0012],
+      [Math.sin(lean) * .0086, -.0358 - Math.cos(lean) * .0086, .0012]] as V3[];
+    const {parts,wireParts}=earringParts(s,thick,{nodes});
+    const [post,head,chain,bar,upper,lower]=parts;
+    assert.equal(parts.length,6);
+    assert.equal(wireParts?.length,1);
+    assert.equal(wireParts?.[0]?.part,chain);
+    const xyz = (a: number[], i: number): V3 => [a[3 * i]!, a[3 * i + 1]!, a[3 * i + 2]!];
+    const vertices = (part: typeof upper) => Array.from({ length: part!.pos.length / 3 }, (_, i) => xyz(part!.pos, i));
+    const upward = nrm(sub(nodes[4]!,nodes[5]!));
+    const h = (p:V3) => dot(sub(p,nodes[5]!),upward);
+    const heights = (part:typeof upper) => vertices(part).map(h);
+    assert.ok(Math.max(...heights(lower)) > .0051);
+    assert.ok(Math.max(...heights(bar)) - Math.min(...heights(lower)) > .0012);
+    assert.ok(Math.abs(Math.max(...heights(bar)) + .0006387) < 1e-7);
+    const firstDown = nrm(sub(nodes[1]!,nodes[0]!));
+    assert.ok(vertices(upper).some(p => dot(sub(p,nodes[0]!),firstDown) > .0014));
+    assert.ok(vertices(upper).some(p => p[2] > thick / 2 + .0008));
+    assert.ok(vertices(head).some(p => p[2] > thick / 2 + .002));
+    assert.ok(vertices(post).some(p => p[2] < -thick / 2));
+    for (const part of [chain,upper,lower]) for (let k = 0; k < part!.ix.length; k += 3) {
+      const [a,b,c] = part!.ix.slice(k,k+3) as [number,number,number];
+      const face = crs(sub(xyz(part!.pos,b),xyz(part!.pos,a)),sub(xyz(part!.pos,c),xyz(part!.pos,a)));
+      const normal = add(xyz(part!.nor,a),add(xyz(part!.nor,b),xyz(part!.nor,c)));
+      assert.ok(dot(face,normal) >= -1e-15);
+    }
+  }
 });
 
 test("a hoop hangs from its hole and stops against the neck, the jaw and the collar", () => {
