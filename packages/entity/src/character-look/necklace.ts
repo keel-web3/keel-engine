@@ -9,7 +9,7 @@
 //
 // Render: link geometry up close (cable, curb, rope, box, snake, bead, figaro), a thin tube at mid and a fine line far,
 // picked from the screen tier by name (the caller reads SCREEN_TIERS); a contact strip lies under it where it rests.
-import { lineTensileCorrection, resolveFlexibleLine, type FlexibleLineMaterial, type FlexibleLineRecipe } from "../flexible-line.ts";
+import { lineBendChord, lineTensileCorrection, resolveFlexibleLine, type FlexibleLineMaterial, type FlexibleLineRecipe } from "../flexible-line.ts";
 import { fnv1a32 } from "@keel-engine/core";
 import type { Stream } from "@keel-engine/core";
 import { choiceStream } from "../species.ts";
@@ -214,6 +214,7 @@ export class ChainSim {
   private readonly iterations: number;
   private readonly lineMaterial: FlexibleLineMaterial | undefined;
   private readonly tensionImpulse: Float64Array;
+  private readonly bendChord: number;
   private readonly guides: readonly { readonly index: number; readonly point: V3; readonly reach: number }[];
   private inverseStepSquared = 240 ** 2;
   /** frozen rest (after freeze()): positions, up to CONTACTS contacts per node (kind 1 plane: point + normal; 2 sphere:
@@ -247,6 +248,7 @@ export class ChainSim {
     const line = opts.line ?? spec.line;
     this.lineMaterial = line ? resolveFlexibleLine(line) : undefined;
     this.tensionImpulse = new Float64Array(m);
+    this.bendChord = lineBendChord(this.rest, this.lineMaterial?.bendRadiusM ?? 0);
     const link = Math.max(1e-6, (this.lineMaterial?.massPerM ?? chainLinearMass(spec)) * this.rest);
     this.inv = new Float64Array(m).fill(1 / link);
     // (the pendant's weight pulls the front into its V; in the constraints it counts at most 8 links, past which a
@@ -373,6 +375,21 @@ export class ChainSim {
     this.pos[ib] = this.pos[ib]! - dx * c * wb; this.pos[ib + 1] = this.pos[ib + 1]! - dy * c * wb; this.pos[ib + 2] = this.pos[ib + 2]! - dz * c * wb;
   }
 
+  private limitBend(): void {
+    const min = this.bendChord;
+    if (!min) return;
+    for (let i=0;i<this.n;i++) {
+      const j=(i+2)%this.n, a=i*3, b=j*3;
+      const dx=this.pos[b]!-this.pos[a]!, dy=this.pos[b+1]!-this.pos[a+1]!, dz=this.pos[b+2]!-this.pos[a+2]!;
+      const squared=dx*dx+dy*dy+dz*dz;
+      if(squared>=min*min || squared<1e-18)continue;
+      const distance=Math.sqrt(squared), wa=this.inv[i]!, wb=this.inv[j]!;
+      const move=.36*(min-distance)/(distance*(wa+wb));
+      this.pos[a]-=dx*move*wa;this.pos[a+1]-=dy*move*wa;this.pos[a+2]-=dz*move*wa;
+      this.pos[b]+=dx*move*wb;this.pos[b+1]+=dy*move*wb;this.pos[b+2]+=dz*move*wb;
+    }
+  }
+
   /** Frozen: each node within its reach of its rest (friction holds what rests on her; what hangs free swings). */
   private tether(k: number): void {
     const F = this.frozen!; const i = k * 3, R = F.reach[k]!;
@@ -411,6 +428,7 @@ export class ChainSim {
       if (it & 1) for (let k = this.n - 1; k >= 0; k--) this.link(k, (k + 1) % this.n, this.rest);
       else for (let k = 0; k < this.n; k++) this.link(k, (k + 1) % this.n, this.rest);
       if (this.hasPendant) this.link(0, this.n, this.bail);
+      this.limitBend();
       if (this.frozen) for (let k = 0; k < m; k++) this.tether(k);
       // (friction once, mid-solve; the passes after it give the links the last word)
       for (let k = 0; k < m; k++) this.collide(k, !friction || it !== iterations >> 1);

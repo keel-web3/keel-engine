@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { EARTH_LINE_WORLD, lineTensileCorrection, lineVelocityRetention, resolveFlexibleLine } from "../src/flexible-line.ts";
+import { EARTH_LINE_WORLD, lineBendChord, lineTensileCorrection, lineVelocityRetention, resolveFlexibleLine } from "../src/flexible-line.ts";
 
 test("a softer material produces less corrective tension at the same displacement", () => {
   const rigid = resolveFlexibleLine({material:"metal"});
@@ -15,4 +15,10 @@ test("the scene medium augments per-material drag without changing the recipe", 
   expect(material.massPerM).toBe(.008);
   expect(lineVelocityRetention(material,{gravity:[0,-1.62,0],mediumDragPerS:8},1/120)).toBeLessThan(normal);
   expect(()=>resolveFlexibleLine({material:"elastic",axialRigidityN:0})).toThrow("Invalid");
+});
+
+test("an articulated material can round tight folds without fixing its location", () => {
+  expect(lineBendChord(.006,0)).toBe(0);
+  expect(lineBendChord(.006,.008)).toBeGreaterThan(.010);
+  expect(lineBendChord(.006,.008)).toBeLessThan(.012);
 });

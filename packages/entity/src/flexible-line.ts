@@ -1,8 +1,8 @@
 /** Shared recipe for small flexible objects in metre/kilogram/second units. */
 export const FLEXIBLE_LINE_MATERIALS = {
-  metal: { massPerM: .018, axialRigidityN: 340, velocityDragPerS: 5.6, contactFrictionScale: 1 },
-  fibre: { massPerM: .006, axialRigidityN: 35, velocityDragPerS: 8, contactFrictionScale: 1.2 },
-  elastic: { massPerM: .014, axialRigidityN: 1.15, velocityDragPerS: 9, contactFrictionScale: 1.35 },
+  metal: { massPerM: .018, axialRigidityN: 340, bendRadiusM: .008, velocityDragPerS: 5.6, contactFrictionScale: 1 },
+  fibre: { massPerM: .006, axialRigidityN: 35, bendRadiusM: .005, velocityDragPerS: 8, contactFrictionScale: 1.2 },
+  elastic: { massPerM: .014, axialRigidityN: 1.15, bendRadiusM: .003, velocityDragPerS: 9, contactFrictionScale: 1.35 },
 } as const;
 export type FlexibleLineMaterialId = keyof typeof FLEXIBLE_LINE_MATERIALS;
 
@@ -10,6 +10,8 @@ export interface FlexibleLineMaterial {
   readonly massPerM: number;
   /** Force per unit strain. Segment compliance is rest length divided by rigidity. */
   readonly axialRigidityN: number;
+  /** Minimum bend radius in metres. Zero permits a fully folded line. */
+  readonly bendRadiusM: number;
   readonly velocityDragPerS: number;
   readonly contactFrictionScale: number;
 }
@@ -33,11 +35,12 @@ export function resolveFlexibleLine(recipe: FlexibleLineRecipe): FlexibleLineMat
   const material = {
     massPerM: recipe.massPerM ?? preset.massPerM,
     axialRigidityN: recipe.axialRigidityN ?? preset.axialRigidityN,
+    bendRadiusM: recipe.bendRadiusM ?? preset.bendRadiusM,
     velocityDragPerS: recipe.velocityDragPerS ?? preset.velocityDragPerS,
     contactFrictionScale: recipe.contactFrictionScale ?? preset.contactFrictionScale,
   };
   if (!Object.values(material).every(Number.isFinite) || material.massPerM <= 0 || material.axialRigidityN <= 0
-      || material.velocityDragPerS < 0 || material.contactFrictionScale < 0
+      || material.bendRadiusM < 0 || material.velocityDragPerS < 0 || material.contactFrictionScale < 0
       || (recipe.reviewTensionN !== undefined && (!Number.isFinite(recipe.reviewTensionN) || recipe.reviewTensionN < 0))) {
     throw new RangeError("Invalid flexible-line material values");
   }
@@ -54,4 +57,11 @@ export function lineVelocityRetention(material: FlexibleLineMaterial, world: Fle
 /** XPBD tensile multiplier. Slack applies no compression force. */
 export function lineTensileCorrection(extensionM: number, inverseMassSum: number, alpha: number, previous: number) {
   return Math.max(0, previous + (extensionM - alpha * previous) / (inverseMassSum + alpha)) - previous;
+}
+
+/** Minimum two-segment chord when an articulated line bends round its limit. */
+export function lineBendChord(segmentLength: number, bendRadius: number): number {
+  if (bendRadius <= segmentLength / 2) return 0;
+  const half = segmentLength / (2 * bendRadius);
+  return 2 * segmentLength * Math.sqrt(1 - half * half);
 }

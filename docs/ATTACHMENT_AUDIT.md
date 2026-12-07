@@ -188,7 +188,7 @@ and the allowed slide as separate measurements.
 
 Flexible accessories can share a `FlexibleLineRecipe` from
 `@keel-engine/entity/flexible-line`. Start with the metal, fibre or elastic
-profile and override mass per metre, axial rigidity, velocity drag or contact
+profile and override mass per metre, axial rigidity, minimum bend radius, velocity drag or contact
 friction for the actual piece. The scene owns gravity and its medium drag.
 The necklace solver expresses gravity and wearer acceleration in torso space,
 applies tensile constraints to each link and respects collar contact guides.
