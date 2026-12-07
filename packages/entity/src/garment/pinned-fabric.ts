@@ -41,6 +41,11 @@ export function settlePinnedFabric(
     const j=a*3,k=b*3;
     edges.push({a,b,rest:Math.hypot(bind[k]!-bind[j]!,bind[k+1]!-bind[j+1]!,bind[k+2]!-bind[j+2]!)});
   }
+  const targets = shell ? new Float64Array(count) : undefined;
+  if (shell && targets) for (const v of movable) {
+    const i=v*3;
+    targets[v]=Math.min(clearanceM,shell(bind[i]!,bind[i+1]!,bind[i+2]!));
+  }
   const dt=1/120, eps=.00035;
   const drag=Math.exp(-(9+(world.mediumDragPerS??0))*dt);
   if(!Number.isFinite(drag)||drag>1)throw new RangeError("Invalid fabric medium drag");
@@ -70,7 +75,7 @@ export function settlePinnedFabric(
         }
         if(!shell)continue;
         const x=positions[i]!,y=positions[i+1]!,z=positions[i+2]!;
-        const target=Math.min(clearanceM,shell(bind[i]!,bind[i+1]!,bind[i+2]!)), penetration=target-shell(x,y,z);
+        const penetration=targets![v]!-shell(x,y,z);
         if(!(penetration>0))continue;
         const gx=shell(x+eps,y,z)-shell(x-eps,y,z),gy=shell(x,y+eps,z)-shell(x,y-eps,z),gz=shell(x,y,z+eps)-shell(x,y,z-eps);
         const g=Math.hypot(gx,gy,gz);

@@ -223,3 +223,12 @@ const lunarStage = { gravity: [0, -1.62, 0], mediumDragPerS: 0 } as const;
 // SKYWAY uses the same world value to settle and pose the equipped piece.
 driver.setNecklaceWorld(lunarStage);
 ```
+
+
+For an exposed garment panel, `settlePinnedFabric` from
+`@keel-engine/entity/garment/pinned-fabric` takes the actual indexed mesh,
+an unscaled body contact field, gravity in the same frame, per-vertex
+mobility, a fit clearance and a travel allowance. Zero mobility marks sewn
+or pinned edges. This is a rest fit, which an existing skeleton or cloth
+solver can then carry through motion. SKYWAY applies it to the men's tee
+front and holds the measured neckline and sleeve seams.
