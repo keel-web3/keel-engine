@@ -986,15 +986,26 @@ function tileGrid(r: Raster, id: string, caption: string) {
 }
 /** The automated contact sheet: an 8-view turntable of the standing frame (neutral and film light), the walk and seated
  *  frames, and the same at 128 px. Every tile carries an id and a 4x4 grid so a critic can name where a defect is. */
-export function lookSheet(frames: readonly LookFrame[], o: { tile?: number; title?: string } = {}) {
+export function lookSheet(frames: readonly LookFrame[], o: { tile?: number; title?: string; elevated?: boolean } = {}) {
   const T = o.tile ?? 256;
   const rot = (f: V3, a: number): M3 => { const c = Math.cos(a), s = Math.sin(a); return [f[0] * c + f[2] * s, 0, -f[0] * s + f[2] * c]; };
-  const view = (fr: LookFrame, az: number): IdView => { const cam = rot(fr.forward, az * Math.PI / 180); return { name: `az${az}`, dir: scl(cam, -1) }; };
+  const view = (fr: LookFrame, az: number, elevation = 0): IdView => {
+    const cam = rot(fr.forward, az * Math.PI / 180);
+    const pitch = elevation * Math.PI / 180;
+    return {
+      name: `az${az}${elevation ? `-up${elevation}` : ""}`,
+      dir: [-cam[0] * Math.cos(pitch), -Math.sin(pitch), -cam[2] * Math.cos(pitch)],
+    };
+  };
   const standing = frames.find(f => f.mode === "standing") ?? frames[0]!, walks = frames.filter(f => f.mode === "walk"), seats = frames.filter(f => f.mode === "seated");
-  const plan: { fr: LookFrame; az: number; light: "neutral" | "film"; px: number }[][] = [];
+  const plan: { fr: LookFrame; az: number; elevation?: number; light: "neutral" | "film"; px: number }[][] = [];
   const AZ = [0, 45, 90, 135, 180, 225, 270, 315];
   plan.push(AZ.map(az => ({ fr: standing, az, light: "neutral" as const, px: T })));
   plan.push(AZ.map(az => ({ fr: standing, az, light: "film" as const, px: T })));
+  if (o.elevated) {
+    plan.push(AZ.map(az => ({ fr: standing, az, elevation: 30, light: "neutral", px: T })));
+    plan.push(AZ.map(az => ({ fr: standing, az, elevation: 30, light: "film", px: T })));
+  }
   plan.push([...walks.slice(0, 3).flatMap(fr => [0, 45].map(az => ({ fr, az, light: "neutral" as const, px: T }))), ...seats.slice(0, 2).map(fr => ({ fr, az: 90, light: "neutral" as const, px: T }))].slice(0, 8));
   if (seats.length) plan.push([...seats.slice(0, 2).flatMap(fr => [0, 45, 315].map(az => ({ fr, az, light: "film" as const, px: T }))), ...walks.slice(1, 3).map(fr => ({ fr, az: 90, light: "film" as const, px: T }))].slice(0, 8));
   plan.push([...[0, 45, 90, 180].map(az => ({ fr: standing, az, light: "neutral" as const, px: 128 })), ...(walks[1] ? [{ fr: walks[1], az: 45, light: "neutral" as const, px: 128 }] : []),
@@ -1003,10 +1014,11 @@ export function lookSheet(frames: readonly LookFrame[], o: { tile?: number; titl
   let n = 0;
   const rows = plan.map((row, ri) => row.map((t, ci) => {
     const id = `T${++n}`;
-    let r = renderLook(t.fr.parts, view(t.fr, t.az), t.light, t.px === 128 ? 512 : T);
+    const camera = view(t.fr, t.az, t.elevation);
+    let r = renderLook(t.fr.parts, camera, t.light, t.px === 128 ? 512 : T);
     if (t.px === 128) r = upscale(downsample(r, 128), T / 128);
-    tileGrid(r, id, `${t.fr.tag} ${view(t.fr, t.az).name} ${t.light}${t.px === 128 ? " 128px" : ""}`);
-    tiles.push({ id, frame: t.fr.tag, mode: t.fr.mode, view: view(t.fr, t.az).name, light: t.light, px: t.px, x: ci * (T + 2), y: ri * (T + 2), w: T, h: T });
+    tileGrid(r, id, `${t.fr.tag} ${camera.name} ${t.light}${t.px === 128 ? " 128px" : ""}`);
+    tiles.push({ id, frame: t.fr.tag, mode: t.fr.mode, view: camera.name, light: t.light, px: t.px, x: ci * (T + 2), y: ri * (T + 2), w: T, h: T });
     return r;
   }));
   return { rows, tiles };
