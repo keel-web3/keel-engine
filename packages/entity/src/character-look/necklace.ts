@@ -191,6 +191,9 @@ export interface ChainSimOptions {
   readonly napeSupport?: { readonly point: V3; readonly reach: number };
   readonly guides?: readonly { readonly phase: number; readonly point: V3; readonly reach: number }[];
   readonly line?: FlexibleLineRecipe;
+  /** Dressing height above a folded garment edge, sampled in shell space.
+   * Used only to initialize the pose before gravity settles the line. */
+  readonly putOnHeight?: (x: number, z: number) => number | undefined;
 }
 
 /**
@@ -290,7 +293,10 @@ export class ChainSim {
     for (let i = 0; i < this.n; i++) {
       const th = (i / this.n) * Math.PI * 2, f = Math.cos(th);   // f 1: the front
       const drop = Math.max(0, f) ** 2 * Math.max(0, b - depth) * 0.8;
-      this.set(i, [cx + Math.sin(th) * a, cy + fy * f * b - drop, cz + fz * f * b]);
+      const x = cx + Math.sin(th) * a, z = cz + fz * f * b;
+      const y = cy + fy * f * b - drop;
+      const support = this.opts.putOnHeight?.(x,z);
+      this.set(i, [x, support === undefined ? y : Math.max(y,support+this.radius), z]);
     }
     if (this.hasPendant) { const p = this.at(0); this.set(this.n, [p[0], p[1] - this.bail, p[2] + 0.002]); }
     // (pushed out of the shell where the ring started inside it, then at rest: a push left in prev would be a velocity of
