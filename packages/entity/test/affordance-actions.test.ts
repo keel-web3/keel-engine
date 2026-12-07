@@ -2,7 +2,7 @@
 // an override and which one; with it set, the same check passes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACTIONS, actionResidual, actionTarget, alignActionFrames, fitEdgeGrip, gripEdgeOnPart, layer, socketFrame, socketOnPart, trigger, type ActionFrame, type ActionOverride, type ActionSocket, type GripEdge, type V3 } from "../src/affordance-actions.ts";
+import { ACTIONS, actionResidual, actionTarget, alignActionFrames, fitEdgeGrip, gripEdgeOnPart, gripWristFrame, layer, socketFrame, socketOnPart, trigger, type ActionFrame, type ActionOverride, type ActionSocket, type GripEdge, type V3 } from "../src/affordance-actions.ts";
 import { parseContactRule } from "../src/contact-layers.ts";
 import { solveTwoBone } from "../src/rig.ts";
 
@@ -231,4 +231,21 @@ test("one edge contract supports moving handles at different measured radii", ()
     assert.equal(result.grip?.socket.extent?.[1], radius);
     assert.ok(Math.abs(result.grip!.socket.axis[1] - s) < 1e-8);
   }
+});
+
+test("one socket supports across-rim and diagonal holds with different wrist fits", () => {
+  const edge: GripEdge = { name: "rigid handle", start: [-.08, 0, 0], end: [.08, 0, 0], normal: [0, 1, 0], radius: .015 };
+  const across = fitEdgeGrip([{ ...edge, pattern: { palmForward: [0, 0, -1], standoff: .0128 } }], .04, (palm) => {
+    assert.deepEqual(palm.x, [0, 0, -1]);
+    assert.deepEqual(palm.y, [0, 1, 0]);
+    assert.equal(palm.p[1], .0278);
+    const wrist = gripWristFrame(palm, [.072, 0, 0]);
+    assert.deepEqual(wrist.p, [0, .0278, .072]);
+    return { palm, tipDistances: [.001, .002, -.001] };
+  });
+  assert.equal(across.grip?.accepted, true);
+  const connection = across.grip!;
+  const diagonal = actionTarget("grip", connection.socket, { gripPattern: { palmForward: [1, 0, -1] } });
+  assert.ok(diagonal.x[0] > .7 && diagonal.x[2] < -.7);
+  assert.throws(() => actionTarget("grip", connection.socket, { gripPattern: { palmForward: [0, 1, 0] } }), /Invalid palm direction/);
 });

@@ -48,6 +48,16 @@ export interface ActionSocket {
   readonly extent?: readonly [number, number];
 }
 
+/** The hand's orientation and contact distance as it holds a socket. A
+ * palm may point across a bar, along a handle, or diagonally across a case.
+ */
+export interface GripPattern {
+  /** Wrist-to-fingers direction in the socket frame. The palm faces -y. */
+  readonly palmForward: V3;
+  /** Distance from the surface to the palm origin, in metres. */
+  readonly standoff?: number;
+}
+
 /** Per-object adjustments, all optional, all in the socket's own frame (x = axis, y = normal, z = x × y). */
 export interface ActionOverride {
   readonly offset?: V3;
@@ -55,6 +65,7 @@ export interface ActionOverride {
   readonly roll?: number;
   /** Extra finger curl over the action's default (rad per joint). */
   readonly curl?: number;
+  readonly gripPattern?: GripPattern;
   /** Approach direction override (socket frame, unit). */
   readonly approach?: V3;
   readonly timing?: Partial<ActionTiming>;
@@ -165,7 +176,17 @@ export function actionTarget(action: string, socket: ActionSocket, override: Act
   const f = socketFrame(socket, override);
   const radius = socket.kind === "grab" ? socket.extent?.[1] ?? 0 : 0;
   const o = override.offset ?? [0, 0, 0];
-  return { ...f, p: fromFrame(f, [o[0], radius + def.standoff + o[1], o[2]]) };
+  const pattern = action === "grip" ? override.gripPattern : undefined;
+  const standoff = pattern?.standoff ?? def.standoff;
+  if (!Number.isFinite(standoff) || standoff < 0) throw new RangeError(`Invalid grip standoff on ${socket.name}`);
+  const p = fromFrame(f, [o[0], radius + standoff + o[1], o[2]]);
+  if (!pattern) return { ...f, p };
+  const [along, out, across] = pattern.palmForward;
+  if (![along, out, across].every(Number.isFinite) || dhypot(along, across) <= 1e-8) {
+    throw new RangeError(`Invalid palm direction on ${socket.name}`);
+  }
+  const x = norm(add(scl(f.x, along), scl(f.z, across)));
+  return { p, x, y: f.y, z: cross(x, f.y) };
 }
 
 export interface ActionSample {
@@ -264,7 +285,7 @@ export function actionResidual(action: string, socket: ActionSocket, override: A
   surface?: (p: V3) => number, overridden = !!(override.offset || override.roll || override.curl)): ActionResidual {
   const def = actionDef(action);
   const target = actionTarget(action, socket, override);
-  const off = toFrame(target, posed.palm.p);
+  const off = toFrame({ ...socketFrame(socket, override), p: target.p }, posed.palm.p);
   const frameOff = dhypot(off[0], off[1], off[2]);
   const angleOff = "y" in posed.palm ? dacos(Math.max(-1, Math.min(1, dot(norm(posed.palm.y), target.y)))) : NaN;
   let penetration = 0, gap = 0;
@@ -318,6 +339,7 @@ export interface GripEdge {
   readonly normal: V3;
   /** Round handle radius. Omit for an edge already on the object's surface. */
   readonly radius?: number;
+  readonly pattern?: GripPattern;
 }
 
 /** Move an authored edge with its part (rigid column-major matrix).
@@ -330,6 +352,12 @@ export function gripEdgeOnPart(edge: GripEdge, matrix: ArrayLike<number>): GripE
   const { pos: start, normal } = socketOnPart(socket, matrix);
   const { pos: end } = socketOnPart({ ...socket, pos: edge.end }, matrix);
   return { ...edge, start, end, normal };
+}
+
+/** Move from a palm contact frame to the wrist using the measured palm
+ * position in wrist coordinates. Finger solving stays with the posed rig. */
+export function gripWristFrame(palm: ActionFrame, palmFromWrist: V3): ActionFrame {
+  return { ...palm, p: fromFrame(palm, scl(palmFromWrist, -1)) };
 }
 
 export interface GripConnection {
@@ -399,7 +427,7 @@ export function fitEdgeGrip(
         name, kind: "grab", pos: add(centre, scl(axis, offset)), axis, normal: norm(outward),
         extent: [length / 2 - Math.abs(offset), radius],
       };
-      const grip = tryGrip({ socket }, "edge");
+      const grip = tryGrip({ socket, ...(edge.pattern ? { override: { gripPattern: edge.pattern } } : {}) }, "edge");
       if (grip) return { grip, attempts };
     }
   }
