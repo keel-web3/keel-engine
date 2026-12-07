@@ -126,6 +126,7 @@ export function auditAttachments(
   declarations: readonly AttachmentDeclaration[],
   frames: Iterable<AttachmentFrame>,
   onIssue?: (issue: AttachmentFrameIssue) => void,
+  onMeasurement?: (sample: AttachmentSample & AttachmentIdentity) => void,
 ): AttachmentAuditReport {
   if (!declarations.length) throw new RangeError("An attachment audit needs at least one declaration");
   const seen = new Set<string>();
@@ -193,6 +194,7 @@ export function auditAttachments(
       }
 
       const measurement = { ...site, actual, expected, gapM };
+      onMeasurement?.({ ...entry.identity, ...measurement });
       entry.samples += 1;
       if (!entry.worst || gapM > entry.worst.gapM) entry.worst = measurement;
       if (gapM > toleranceM) addError(entry, "attachment-gap", { ...site, measurement }, onIssue);

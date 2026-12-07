@@ -104,3 +104,49 @@ can release into a seated or compressed shape when authored. Apply after the
 carrier has been posed. Read actual vertices separately from `sampleTarget`
 when auditing the seam. The unfaded target measures strain even when you
 intentionally blend the seam, so use a documented tolerance for that interval.
+
+## See joints, bend direction and attachment gaps
+
+In the take JSON, set `skeleton` to pairs of landmark names to draw the posed
+rig. For a character moving across the world, set each frame's `yaw` to its
+facing in radians. The offline report can switch front, rear, side or elevated
+views, scrub individual simulation ticks and seek a synchronized recording.
+Blue lines join posed joints. The square and circle show the expected and
+measured attachment positions. A red connector means the gap exceeds the recipe
+tolerance. The report lists failed declarations when a landmark is missing.
+
+Add a `joints` array for object-specific bending checks. One declaration
+names the `parent`, `pivot` and `child` landmarks, and sets `minDeg` and
+`maxDeg`. An unsigned measurement gives degrees away from straight.
+For a signed hinge, also give `hinge: { anchor, axis, sign }`. The audit
+projects the bend into the plane of a supplied world axis, such as column
+0 of a knee joint's frame. A zero-length segment or unavailable hinge frame
+is reported as an invalid or missing measurement. Choose limits and reference
+axes for the specific body, machine or prop. The flag reports a violation of
+that declaration. Review the clip to judge whether its movement looks right.
+
+## Move joined parts from the solved parent
+
+Use `compileSocketMotion` from `@keel-engine/entity/socket-motion` to drive
+a mesh origin relative to a solved parent socket. Configure a slide axis, a
+rotation axis, or both, each with its own optional inclusive range. Axis
+directions are parent-local. A configured channel without a range is free.
+An omitted channel is locked. The returned child frame inherits the parent's
+world position and axes, and the result retains the requested and applied
+channel values for diagnostics.
+
+```ts
+import { compileSocketMotion } from "@keel-engine/entity/socket-motion";
+
+const openVisor = compileSocketMotion({
+  slide: { axis: [0, 1, 0], range: [0, .04] },
+  rotate: { axis: [1, 0, 0] },
+});
+const child = openVisor(posedHelmetHinge, [0, -.03, 0], {
+  slideM: cue.liftM, rotationRad: cue.tiltRad,
+});
+```
+
+Use the returned position and axes to pose the part, and sample its actual
+drawn anchors afterward for the audit. The existing `keel/rig/joints` recipe
+continues to handle anatomical swing, twist and coupled ranges on skeletons.
