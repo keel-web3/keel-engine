@@ -1,0 +1,79 @@
+# Audit attachments on a KEEL character
+
+A recipe declares which point on the drawn clothing or equipment must follow which point on the solved body. Keep the declaration with the actor's outfit, rig binding, or equipment program so the capture and runtime use the same landmark names. Use metres and local offsets measured from bind geometry.
+
+| Attachment | Child to measure | Solved parent | Offset |
+| --- | --- | --- | --- |
+| Boot | Ankle seat inside the boot mesh | `foot.L` ankle joint | Zero when their origins coincide |
+| Trouser cuff | Fitted anchor on the drawn cuff ring | Shin frame near the ankle | Cuff ring center measured relative to that frame |
+| Upper thigh | Named seam landmark on the drawn thigh | Pelvis seam point | Measured from the pelvis socket in the fitting pose |
+
+Use landmarks that should remain connected throughout the declared interval. For a sliding cuff or a stretching garment, use a stable fitting or attachment datum and calibrate the tolerance against approved motion. Sample each side and each expected owner separately. During an authored prop handoff, audit the grip and stow intervals against their actual owners.
+
+## Declare anchors and audit a take
+
+`poseSkeleton` produces world-space bone positions and row-major rotations. Convert the three columns of a rotation to world axes when an offset is nonzero. A project's renderer adapter reads the matching world point from the final mesh or transform after skinning, cloth deformation and world-matrix updates.
+
+```ts
+import { poseSkeleton, type HumanoidRig, type Place, type Pose } from "@keel-engine/entity";
+import {
+  auditAttachments, type AttachmentDeclaration, type AttachmentFrame, type PosedAttachmentAnchor,
+} from "@keel-engine/entity/attachment-audit";
+
+const bootFit = [{
+  id: "left-boot-ankle",
+  child: "boot.L.ankleSeat",
+  parent: "skeleton.foot.L",
+  offset: [0, 0, 0],
+  toleranceM: 0.003,
+}] as const satisfies readonly AttachmentDeclaration[];
+
+interface TakeSample {
+  tick: number;
+  seconds: number;
+  pose: Pose;
+  place: Place;
+}
+
+function* reviewFrames(
+  rig: HumanoidRig,
+  take: Iterable<TakeSample>,
+  drawAndReadBoot: (skeleton: ReturnType<typeof poseSkeleton<"humanoid">>) => PosedAttachmentAnchor | undefined,
+): Iterable<AttachmentFrame> {
+  for (const { tick, seconds, pose, place } of take) {
+    const skeleton = poseSkeleton(rig, pose, place);
+    const ankle = skeleton.bones["foot.L"];
+    const m = ankle?.m;
+    const renderedBoot = drawAndReadBoot(skeleton);
+    yield {
+      tick,
+      seconds,
+      anchors: {
+        "skeleton.foot.L": ankle && m ? {
+          p: ankle.p,
+          axes: [[m[0]!, m[3]!, m[6]!], [m[1]!, m[4]!, m[7]!], [m[2]!, m[5]!, m[8]!]],
+        } : undefined,
+        "boot.L.ankleSeat": renderedBoot,
+      },
+    };
+  }
+}
+
+const report = auditAttachments(bootFit, reviewFrames(fittedRig, fixedTake, captureBootSocket));
+console.log(JSON.stringify(report));
+if (!report.ok) process.exitCode = 1;
+```
+
+In this integration example, supply the character's actual `fittedRig`, fixed-step take and renderer adapter. An application already using `solveTwoBone` can pass the solved ankle directly after conversion to world space. Read the actual boot socket from its mesh or update result. Reading both points from the same expected transform would miss a detached boot. For other bind scales, supply the columns of the parent's full local-to-world linear transform and keep output positions in world metres.
+
+A required attachment is checked on every supplied frame. Use `required: false` for equipment genuinely absent on some frames. The report counts skipped frames separately. An optional attachment with zero measurements gives no fit evidence. A malformed timeline or declaration throws so tooling can report a fixture error.
+
+## Read the red report
+
+The output schema is `keel.attachment-audit@1`. `status: "red"` and `ok: false` indicate errors. Every error names the attachment and its child/parent, the count and first failing tick, and the worst measured gap when applicable. The summary holds the worst measured gap even when it passes.
+
+- `missing-anchor` lists absent required names. Check the actor identity, equipment visibility, and the handoff tick where ownership switches.
+- `bad-anchor` lists invalid samples. Check finite coordinates, matrix updates and parent axes for local offsets.
+- `attachment-gap` gives expected and actual points and `gapM`. A gap beginning at a planted or pedal-bound step can mean the requested pin is out of reach while the solve clamps the ankle. Measure requested pin residual separately and bind the equipment to the solved ankle. A gap starting only after skinning points to a separate mesh correction, offset or world transform.
+
+Review the first and worst ticks in the ordinary camera and a close inspection lens. Check the adjacent ticks and the owner's before/after motion. Audit bone lengths and support contact independently with the existing [visual motion review guide](VISUAL_MOTION_REVIEW.md).

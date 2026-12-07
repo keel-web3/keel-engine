@@ -10,6 +10,7 @@
     "./layers": "./src/layers.ts",
     "./head-fit": "./src/head-fit.ts",
     "./motion-review": "./src/motion-review.ts",
+    "./attachment-audit": "./src/attachment-audit.ts",
     "./joints": "./src/joints.ts",
     "./joint-limits": "./src/joint-limits.ts",
     "./authored-motion": "./src/authored-motion.ts",

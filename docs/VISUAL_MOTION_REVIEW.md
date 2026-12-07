@@ -50,6 +50,9 @@ The output gives excess and missing pixels, the bounding boxes and intersection 
 
 Import `measureSpanRatios` and `jointFlexionDegrees` from `@keel-engine/entity/motion-review` in pose tests. Pass rest and posed XYZ buffers for the **rendered clothing or object** in the same units, with corresponding vertex pairs across width, depth and length. Evaluate every authored timestep, both sides and the poses between keys. Track the worst frame, body part and view. Calibrate ranges against the original sculpt and intended movement. For seating, additionally evaluate contact against the finite surface of the real cushion, the sill and the floor during entry, hold and exit. A passing joint solve alone says nothing about the surrounding skin or how the shot reads.
 
+Named attachment checks measure actual rendered equipment or clothing landmarks against the solved rig. See the
+[attachment audit](ATTACHMENT_AUDIT.md) for portable declarations and machine-readable first and worst frame reports.
+
 Run the tool regressions with `python3 tools/test/test_visual_review.py` and the entity package's `test/motion-review.test.ts`.
 
 ## Fixed-step inspection on the shipped meshes
