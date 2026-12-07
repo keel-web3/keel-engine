@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildRadialContact } from "../src/garment/radial-contact.ts";
+import { buildRadialContact, buildRadialRibbonContact } from "../src/garment/radial-contact.ts";
 
 test("contact fits the actual square mesh instead of an enclosing circle", () => {
   const p=[-1,0,-1, 1,0,-1, 1,0,1, -1,0,1, -1,2,-1, 1,2,-1, 1,2,1, -1,2,1];
@@ -8,4 +8,13 @@ test("contact fits the actual square mesh instead of an enclosing circle", () =>
   expect(radius(0,1,1)).toBeCloseTo(1,6);
   expect(radius(1,1,1)).toBeCloseTo(Math.sqrt(2),6);
   expect(radius(0,3,1)).toBeUndefined();
+});
+
+test("a clothing ribbon catches on its profile without filling the open collar", () => {
+  const profile = Float32Array.from(Array.from({length: 16}, () => [.053, .0, .05, .01]).flat());
+  const distance = buildRadialRibbonContact(profile,16,2,0,.002);
+  expect(distance(.05,.01,0)).toBeCloseTo(-.001,6);
+  expect(distance(0,.01,-.05)).toBeCloseTo(-.001,6);
+  expect(distance(0,.01,0)).toBeGreaterThan(.045);
+  expect(distance(0,.025,.05)).toBeGreaterThan(.013);
 });

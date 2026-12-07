@@ -47,3 +47,33 @@ export function buildRadialContact(
     return (p+(q-p)*tx)*(1-ty)+(u+(v-u)*tx)*ty;
   };
 }
+
+/** Contact shell for a sewn edge or tubular trim. The centres come from the
+ * same rendered profile that makes the band. Each angular sample owns a
+ * radius/height section of the ribbon, with wraparound interpolation. */
+export function buildRadialRibbonContact(
+  profile: ArrayLike<number>, sectors: number, rows: number, axisZ: number, thicknessM: number,
+) {
+  if (sectors < 8 || rows < 2 || profile.length !== sectors*rows*2 || !(thicknessM > 0)) {
+    throw new RangeError("Invalid radial ribbon contact");
+  }
+  const angleScale = sectors/(2*Math.PI);
+  return (x:number,y:number,z:number):number => {
+    const a = Math.atan2(x,z-axisZ)*angleScale;
+    const sector = Math.floor(a), t = a-sector;
+    const i = ((sector+sectors)%sectors)*rows*2, j = (i+rows*2)%profile.length;
+    const radial = Math.hypot(x,z-axisZ);
+    let r = profile[i]!+(profile[j]!-profile[i]!)*t;
+    let h = profile[i+1]!+(profile[j+1]!-profile[i+1]!)*t;
+    let distance = Infinity;
+    for(let k=2;k<rows*2;k+=2) {
+      const rr = profile[i+k]!+(profile[j+k]!-profile[i+k]!)*t;
+      const hh = profile[i+k+1]!+(profile[j+k+1]!-profile[i+k+1]!)*t;
+      const dr=rr-r, dh=hh-h, d=dr*dr+dh*dh;
+      const u=d>0?Math.max(0,Math.min(1,((radial-r)*dr+(y-h)*dh)/d)):0;
+      distance=Math.min(distance,(radial-r-u*dr)**2+(y-h-u*dh)**2);
+      r=rr;h=hh;
+    }
+    return Math.sqrt(distance)-thicknessM/2;
+  };
+}
