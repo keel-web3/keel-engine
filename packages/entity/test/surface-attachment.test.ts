@@ -94,3 +94,17 @@ test("links clamp to a triangle edge, distance feathers, and runtime skips a col
   assert.deepEqual(collapsed, before);
   assert.throws(() => fit.apply(points.subarray(0, 8), 1), /bind mesh/);
 });
+
+test("a sliding overlap corrects normal separation and preserves intentional tangent travel", () => {
+  const rest = new Float64Array([.3,.3,.01, 0,0,0, 1,0,0, 0,1,0]);
+  const fit = buildSurfaceAttachment(rest,[1,2,3],{
+    subject:{start:0,count:1},window:{origin:[0,0,0],min:[0,0,-1],max:[1,1,1]},reach:.03,fullWeightWithin:.02,
+  });
+  const pose = rest.slice(); pose[0]=.55; pose[2]=.02;
+  const p=new Float64Array(3), n=new Float64Array(3);
+  expect(fit.sampleTarget(pose,0,p,n)).toBe(true);
+  expect([...n]).toEqual([0,0,1]);
+  fit.apply(pose,1,0);
+  expect(pose[0]).toBeCloseTo(.55);
+  expect(pose[2]).toBeCloseTo(.01);
+});

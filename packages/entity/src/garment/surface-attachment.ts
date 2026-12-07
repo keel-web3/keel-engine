@@ -46,10 +46,10 @@ export interface SurfaceAttachment {
   readonly links: readonly SurfaceAttachmentLink[];
   /** Read the unfaded target of a link without changing the pose. Returns
    * false for a missing link or collapsed carrier, leaving `out` alone. */
-  sampleTarget(positions: ArrayLike<number>, linkIndex: number, out: AttachmentOutput): boolean;
+  sampleTarget(positions: ArrayLike<number>, linkIndex: number, out: AttachmentOutput, normal?: AttachmentOutput): boolean;
   /** Apply once to fresh skinned positions, after the carrier is posed.
    * A blend of zero leaves the current skin pose alone. */
-  apply(positions: Float32Array | Float64Array, blend: number | ((subjectVertex: number) => number)): void;
+  apply(positions: Float32Array | Float64Array, blend: number | ((subjectVertex: number) => number), tangentBlend?: number): void;
 }
 
 const WORLD_AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const;
@@ -189,13 +189,16 @@ export function buildSurfaceAttachment(
   return {
     count: links.length,
     links,
-    sampleTarget(positions, linkIndex, out) {
+    sampleTarget(positions, linkIndex, out, normal) {
       if (positions.length !== positionLength) throw new RangeError("Attachment pose does not match its bind mesh");
-      if (out.length < 3) throw new RangeError("Surface attachment target needs three coordinates");
+      if (out.length < 3 || (normal && normal.length < 3)) throw new RangeError("Surface attachment target needs three coordinates");
       const link = links[linkIndex];
-      return link ? readTarget(positions, link, out) : false;
+      if (!link || !readTarget(positions, link, out)) return false;
+      if (normal) for (let axis=0;axis<3;axis++) normal[axis]=basis[6+axis]!;
+      return true;
     },
-    apply(positions, blend) {
+    apply(positions, blend, tangentBlend = 1) {
+      const tangent = unit(tangentBlend);
       if (positions.length !== positionLength) throw new RangeError("Attachment pose does not match its bind mesh");
       if (typeof blend === "number" && blend <= 0) return;
       for (let l = 0; l < links.length; l++) {
@@ -203,8 +206,11 @@ export function buildSurfaceAttachment(
         const amount = link.weight * unit(typeof blend === "number" ? blend : blend(link.subject));
         if (!(amount > 0) || !readTarget(positions, link, target)) continue;
         const i = link.subject * 3;
+        const dx=target[0]!-positions[i]!, dy=target[1]!-positions[i+1]!, dz=target[2]!-positions[i+2]!;
+        const alongNormal = dx*basis[6]! + dy*basis[7]! + dz*basis[8]!;
         for (let axis = 0; axis < 3; axis++) {
-          positions[i + axis] = positions[i + axis]! + (target[axis]! - positions[i + axis]!) * amount;
+          const delta = (target[axis]! - positions[i + axis]!) * tangent + basis[axis+6]! * alongNormal * (1-tangent);
+          positions[i + axis] = positions[i + axis]! + delta * amount;
         }
       }
     },
