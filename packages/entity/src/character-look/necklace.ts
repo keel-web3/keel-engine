@@ -704,19 +704,40 @@ export function linkPitch(chain: ChainType, gauge: number): number {
   return gauge * ({ cable: 1.05, curb: 0.9, rope: 0.9, box: 0.95, snake: 0.5, bead: 1.6, figaro: 1.0 } as const)[chain];
 }
 
+/** Move a rendering sample out of the same contact shell as the chain.
+ * The smooth drawn links can cross a surface between two settled nodes. */
+export function clearChainSample(point: V3, shell: ChainShell, clearance: number): V3 {
+  let [x,y,z] = point;
+  const h=.0003;
+  for(let i=0;i<4;i++){
+    const gap=clearance-shell.d(x,y,z);
+    if(!(gap>1e-5))break;
+    const grad:V3=[shell.d(x+h,y,z)-shell.d(x-h,y,z),shell.d(x,y+h,z)-shell.d(x,y-h,z),shell.d(x,y,z+h)-shell.d(x,y,z-h)];
+    const length=Math.hypot(...grad);
+    if(length<1e-10)break;
+    const step=Math.min(gap,.003)/length;
+    x+=grad[0]*step;y+=grad[1]*step;z+=grad[2]*step;
+  }
+  return [x,y,z];
+}
+
 /**
  * The chain's mesh for a tier. hero: its links (cable / curb / rope / box / snake / bead / figaro); mid: a smooth tube of
  * the gauge; far: a fine line (3 sides, at least `minFar` thick so it never breaks up below a pixel).
  */
 /** length: the loop's worn length (ChainSim.worn): the link and ring counts from it, so one recipe on one body is one
  *  topology wherever the chain settled. */
-export function chainMesh(curve: readonly V3[], spec: NecklaceSpec, tier: NecklaceTier, minFar = 0, length?: number): MeshArrays {
+export function chainMesh(curve: readonly V3[], spec: NecklaceSpec, tier: NecklaceTier, minFar = 0, length?: number, contact?: ChainShell): MeshArrays {
   const out: MeshArrays = { pos: [], nor: [], ix: [] };
   const g = spec.gauge;
-  if (tier === "far") { tube(out, resampleLoop(curve, 0.008, length), Math.max(g * 0.4, minFar), 3, true); return out; }
-  if (tier === "mid") { tube(out, resampleLoop(curve, 0.004, length), g * 0.42, 5, true); return out; }
+  const sampled = (step: number, radius: number) => {
+    const path=resampleLoop(curve,step,length);
+    return contact ? path.map(point=>clearChainSample(point,contact,radius+.00015)) : path;
+  };
+  if (tier === "far") { const radius=Math.max(g * .4,minFar); tube(out, sampled(.008,radius), radius, 3, true); return out; }
+  if (tier === "mid") { tube(out,sampled(.004,g*.42),g*.42,5,true); return out; }
   const pitch = linkPitch(spec.chain, g);
-  const pts = resampleLoop(curve, pitch, length);
+  const pts = sampled(pitch,g*.5);
   const F = frames(pts);
   const w = g * ({ cable: 0.16, curb: 0.17, rope: 0.2, box: 0.14, snake: 0.5, bead: 0.12, figaro: 0.16 } as const)[spec.chain];
   for (let i = 0; i < pts.length; i++) {

@@ -4,7 +4,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  CHAIN_TYPES, ChainSim, HER_LOOK, HER_NECKLACE, HIM_LOOK, NECKLACE_LENGTHS, chainMesh, contactStrip, lengthName, lookOf, lookStages,
+  CHAIN_TYPES, ChainSim, clearChainSample, HER_LOOK, HER_NECKLACE, HIM_LOOK, NECKLACE_LENGTHS, chainMesh, contactStrip, lengthName, lookOf, lookStages,
   necklaceKey, seedNecklace, type ChainShell, type NecklaceSpec,
 } from "../src/character-look/index.ts";
 
@@ -134,4 +134,11 @@ test("scene gravity drives measured load on the same supported recipe", () => {
   const earth = solve(9.81), moon = solve(1.62);
   assert.ok(earth.peakN > moon.peakN);
   assert.ok(earth.overReviewLimit);
+});
+
+test("drawn link samples clear the shell between solved chain nodes", () => {
+  const plane = { d: (_x: number, y: number) => y };
+  const point=clearChainSample([.02,-.001,.04],plane,.001);
+  assert.deepEqual([point[0],point[2]],[.02,.04]);
+  assert.ok(Math.abs(point[1]-.001)<1e-6);
 });
