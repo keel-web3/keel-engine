@@ -12,6 +12,7 @@
 import { fnv1a32 } from "@keel-engine/core";
 import type { Stream, Weighted } from "@keel-engine/core";
 import { choiceStream } from "../species.ts";
+import type { WrapFitRecipe } from "../wrap-fit.ts";
 
 export const CUTS = ["long", "mid", "lob", "bob", "shag", "pixie", "crop", "quiff", "slick-back", "undercut", "buzz", "fade", "afro", "bald"] as const;
 export type Cut = (typeof CUTS)[number];
@@ -50,6 +51,8 @@ export interface HairStyle {
   readonly layering: number;
   readonly bangs: { readonly kind: Bangs; readonly length: number };
   readonly tie: Tie;
+  /** Fit the first band at a fraction of the tied bundle's centre line. */
+  readonly tieFit?: WrapFitRecipe & {readonly at?:number;readonly thickness?:number;readonly squeeze?:number};
   /** a fade / undercut: up to `height` above the hairline the sides are `length` (m) and blend up into the top */
   readonly fade: { readonly height: number; readonly length: number };
   /** 0 a full hairline .. 1 bald on top (receding temples first, then the crown) */
@@ -201,6 +204,7 @@ function seedStyle(seed: unknown, frame: Frame, pins: Partial<HairStyle>): HairS
     volume: pins.volume ?? (cut === "afro" ? s("volume").between(0.75, 1) : s("volume").between(0.1, texture === "straight" ? 0.55 : 0.85)),
     layering: pins.layering ?? (cut === "shag" ? s("layering").between(0.6, 0.95) : s("layering").between(0, 0.5)),
     bangs, tie, fade, recession, thinning,
+    ...(pins.tieFit?{tieFit:pins.tieFit}:{}),
     density: pins.density ?? s("density").between(0.82, 1.18),
     frizz: pins.frizz ?? s("frizz").between(0.02, texture === "straight" ? 0.3 : 0.6),
     sweep: pins.sweep ?? (cut === "slick-back" ? 1 : cut === "quiff" ? 0.7 : s("sweep").between(-0.2, 0.6)),

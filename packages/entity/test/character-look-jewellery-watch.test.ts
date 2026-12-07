@@ -3,7 +3,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, conformWatch, diagnoseWatch, ellipsePerimeter, failed, fitWatch, seedWatch, watchParts, wristFromCircumference, wristPerimeter,
+  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, conformWatch, diagnoseWatch, ellipsePerimeter, failed, fitWatch, seedWatch, watchClockTime, watchParts, wristFromCircumference, wristPerimeter,
   type WatchSpec,
 } from "../src/character-look/jewellery/index.ts";
 
@@ -109,4 +109,31 @@ test("conformWatch: every seeded watch on every wrist, bare or under a jacket cu
     }
   }
   assert.ok(n > 300);
+});
+
+test("wrap recipe measures the selected wrist and enforces the allowed inner size", () => {
+  const narrow=herWrist(), wide=himWrist(), wrap={padding:.002,minInner:.024,maxInner:.029};
+  const a=fitWatch({...base,strap:"metal-link",wrap},narrow);
+  const b=fitWatch({...base,strap:"metal-link",wrap},wide);
+  assert.ok(a.innerPerimeter>fitWatch(base,narrow).innerPerimeter);
+  assert.ok(b.innerPerimeter>a.innerPerimeter);
+  assert.equal(fitWatch({...base,wrap:{...wrap,maxInner:.01}},narrow).fits,false);
+  assert.equal(fitWatch({...base,wrap:{padding:.002,minInner:.01,maxInner:.08}},wide).fits,true);
+});
+
+test("live watch exposes moving parts and follows local time through midnight", () => {
+  const almost=watchClockTime(new Date(2026,11,6,23,59,59));
+  const midnight=watchClockTime(new Date(2026,11,7,0,0,0));
+  assert.equal(almost.digits,"2359");
+  assert.equal(midnight.digits,"0000");
+  assert.ok(midnight.angles.every(a=>a===0));
+  assert.ok(Math.abs(watchClockTime(new Date(2026,11,7,3,15,30)).angles[2]!+Math.PI)<1e-8);
+  for(const kind of ["analogue","digital","smart"] as const){
+    const spec={...base,kind};
+    const wrist=herWrist();
+    const {clock}=watchParts(spec,fitWatch(spec,wrist),{liveClock:true});
+    assert.ok(clock);
+    if(kind==="analogue")assert.equal(clock.hands.length,3);
+    else assert.deepEqual(clock.digits.map(d=>d.length),[7,7,7,7]);
+  }
 });

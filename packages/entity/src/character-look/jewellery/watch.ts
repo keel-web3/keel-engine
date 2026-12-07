@@ -10,6 +10,7 @@
 import { choiceStream } from "../../species.ts";
 import { fnv1a32 } from "@keel-engine/core";
 import { add, append, arc, crs, dot, empty, extrude, flatShade, frameOf, gem, lathe, len, nrm, part, scl, slab, sphere, sub, toWorld, tube, dirToWorld, type Frame, type MeshArrays, type Part, type V3 } from "./geom.ts";
+import { fitWrap,type WrapFitRecipe } from "../../wrap-fit.ts";
 import { JEWELLERY_METALS, GRAMS, type JewelleryMetal } from "./materials.ts";
 import { OWNER, finding, type JewelleryFinding } from "./diagnose.ts";
 import { P_SMART, P_WATCH, P_WATCH_LEFT, METAL_W, WATCH_CASE_MM, ageBandOf, pickW, seedAge, type Sex } from "./priors.ts";
@@ -68,12 +69,13 @@ export interface WatchSpec {
   readonly cuff: "over" | "under";
   /** the distal edge's distance up from the wrist crease (m) */
   readonly offset: number;
+  readonly wrap?: WrapFitRecipe;
   readonly crown: "plain" | "onion";
   readonly date: boolean;
 }
 
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(6) : x));
-export const watchKey = (w: WatchSpec | null): string => fnv1a32(canon(w ? [w.kind, w.side, w.shape, w.diameter, w.thickness, w.lugWidth, w.bezel, w.dial, w.strap, w.strapThick, w.ease, w.offset, w.crown, w.date] : null)).toString(16).padStart(8, "0");
+export const watchKey = (w: WatchSpec | null): string => fnv1a32(canon(w ? [w.kind, w.side, w.shape, w.diameter, w.thickness, w.lugWidth, w.bezel, w.dial, w.strap, w.strapThick, w.ease, w.offset, w.crown, w.date,...(w.wrap?[w.wrap.padding??0,w.wrap.minInner??0,w.wrap.maxInner??null]:[])] : null)).toString(16).padStart(8, "0");
 export const watchMaterialKey = (w: WatchSpec | null): string => fnv1a32(canon(w ? [w.metal, w.dialColour, w.strapColour, w.cuff] : null)).toString(16).padStart(8, "0");
 
 const S = (seed: unknown, f: string) => choiceStream(seed, f);
@@ -159,6 +161,7 @@ export interface WatchFit {
   readonly hidden: number;
   readonly section: WristSection;
   readonly pitch: number;
+  readonly fits: boolean;
 }
 
 function caseLength(spec: WatchSpec): { along: number; across: number; lug: number } {
@@ -198,6 +201,7 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
   const covers = wrist.cuffS < s1 && wrist.sleeve;
   const worn: Worn = !covers ? "skin" : spec.cuff === "over" ? "over-cuff" : "under-cuff";
   const sec = (s: number): WristSection => (worn === "over-cuff" && wrist.sleeve ? wrist.sleeve(s) ?? wrist.skin(s) : wrist.skin(s));
+  const apex = sec(sC), wrap=fitWrap(Math.max(apex.a,apex.b),spec.wrap);
   const hidden = worn === "under-cuff" ? Math.max(0, Math.min(1, (s1 - wrist.cuffS) / L.along)) : 0;
   // the case back plane: z = z0 + p (s - sC) over x (along the forearm); the highest skin under the footprint sets z0
   const top = (s: number, y: number): number => { const e = sec(s); const k = 1 - ((y - e.cx) / e.a) ** 2; return k <= 0 ? e.cz : e.cz + e.b * Math.sqrt(k); };
@@ -208,8 +212,7 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
     const s = s0 + (L.along * i) / 8, y = (L.across / 2) * (j / 6) * 0.95;
     z0 = Math.max(z0, top(s, y) - dz * (s - sC));
   }
-  z0 += 0.0004;   // the back plate rests on the highest point (the case's back is a hair proud of the skin)
-  const apex = sec(sC);
+  z0 += 0.0004+wrap.padding;
   const cz = z0, gapAtApex = cz - top(sC, apex.cx);
   let minGap = Infinity;
   for (let i = 0; i <= 8; i++) for (let j = -6; j <= 6; j++) { const s = s0 + (L.along * i) / 8, y = (L.across / 2) * (j / 6) * 0.9; minGap = Math.min(minGap, z0 + dz * (s - sC) - top(s, y)); }
@@ -227,7 +230,7 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
   const e = sec(sC), per = ellipsePerimeter(e.a, e.b);
   const t = spec.strapThick, lugZ = Math.min(0.006, spec.thickness * 0.38);
   const ease = 0.012 + 0.06 * spec.ease * (spec.strap === "metal-link" || spec.strap === "mesh" ? 1.1 : 1);   // fraction of the perimeter the strap's inside is longer than the wrist
-  const gap = (per * ease) / (2 * Math.PI);
+  const gap = (per * ease) / (2 * Math.PI)+wrap.padding;
   const off = t / 2 + gap;
   // lug bars at +-lug/2 along the across axis on the case's back plane level (z = lugZ above the back): find their theta on the section
   const half = L.lug / 2 - 0.0016;
@@ -255,14 +258,15 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
   void cmin;
   return {
     spec, worn, frame, gapAtApex, minBackGap: minGap, strapPath: path, strapLength, innerPerimeter: per + 2 * Math.PI * gap, wristPerimeter: ellipsePerimeter(e.a, e.b),
-    strapClear: { min: cmin, max: cmax }, caseS: [s0, s1], hidden, section: e, pitch,
+    strapClear: { min: cmin, max: cmax }, caseS: [s0, s1], hidden, section: e, pitch,fits:wrap.fits,
   };
 }
 
 // ---------------------------------------------------------------- geometry (watch space)
 
 /** Watch space: x the 3 o'clock side (crown), y 12 o'clock, z out of the dial; origin at the case back's centre. */
-export interface WatchParts { readonly parts: readonly Part[]; readonly mass: number }
+export interface WatchClockParts { readonly hands:Part[]; readonly digits:Part[][] }
+export interface WatchParts { readonly parts: readonly Part[]; readonly mass: number; readonly clock?:WatchClockParts }
 
 function caseOutline(spec: WatchSpec): { poly: [number, number][]; Rx: number; Ry: number } {
   const L = caseLength(spec), Rx = L.along / 2, Ry = L.across / 2, poly: [number, number][] = [];
@@ -304,8 +308,9 @@ function loft(rings: readonly { poly: readonly [number, number][]; z: number }[]
 }
 const inset = (poly: [number, number][], d: number) => offsetPoly(poly, -d);
 
-export function watchParts(spec: WatchSpec, fit: WatchFit): WatchParts {
+export function watchParts(spec: WatchSpec, fit: WatchFit, options:{liveClock?:boolean}={}): WatchParts {
   const parts: Part[] = [], T = spec.thickness, D = spec.diameter;
+  const clock=options.liveClock?{hands:[],digits:[]} as WatchClockParts:undefined;
   const { poly, Rx, Ry } = caseOutline(spec);
   const metalRgb = JEWELLERY_METALS[spec.metal].rgb;
   void metalRgb;
@@ -334,15 +339,15 @@ export function watchParts(spec: WatchSpec, fit: WatchFit): WatchParts {
   if (spec.kind === "smart") {
     const m = empty(); append(m, loft([{ poly: dialPoly, z: T - 0.0014 }, { poly: dialPoly, z: T - 0.0006 }], true, false));
     parts.push(part("screen", m, [0.003, 0.003, 0.004]));
-    smartFace(parts, spec, Rx, Ry, T - 0.0006);
+    smartFace(parts,spec,Rx,Ry,T-.0006,clock);
   } else if (spec.kind === "digital") {
     const m = empty(); append(m, loft([{ poly: dialPoly, z: dialZ }, { poly: dialPoly, z: dialZ + 0.0002 }], true, false));
     parts.push(part("dial", m, [0.32, 0.36, 0.3]));
-    digitalFace(parts, Rx, Ry, dialZ + 0.0002);
+    digitalFace(parts,Rx,Ry,dialZ+.0002,clock);
   } else {
     const m = empty(); append(m, loft([{ poly: dialPoly, z: dialZ }, { poly: dialPoly, z: dialZ + 0.0002 }], true, false));
     parts.push(part("dial", m, faceRgb));
-    analogueFace(parts, spec, Rx, Ry, dr, dialZ + 0.0002);
+    analogueFace(parts,spec,Rx,Ry,dr,dialZ+.0002,clock);
   }
   // --- the crystal: a domed glass over the dial (a flat sapphire for smart)
   const cr = empty();
@@ -371,9 +376,18 @@ export function watchParts(spec: WatchSpec, fit: WatchFit): WatchParts {
   // --- the strap: from lug bar to lug bar along the fitted loop (wrist space), expressed in watch space
   const toWatch = (p: V3): V3 => { const d = sub(p, fit.frame.o); return [dot(d, fit.frame.x), dot(d, fit.frame.y), dot(d, fit.frame.z)]; };
   const path = fit.strapPath.map(toWatch);
+  const pinY=lugSpan-.0016,pinZ=Math.max(.0016,T*.3);
+  const start=path[0]![1]>=0?1:-1;
+  const near:V3=[0,start*pinY,pinZ],far:V3=[0,-start*pinY,pinZ];
+  if(spec.strap==="metal-link"){
+    // Finish the measured bracelet with solid end links at its spring bars.
+    // The individual cast links on the wrapped run use their usual pitch.
+    parts.push(part("metal",ribbon([near,path[0]!],lw,spec.strapThick)));
+    parts.push(part("metal",ribbon([path[path.length-1]!,far],lw,spec.strapThick)));
+  }else{path.unshift(near);path.push(far);}
   parts.push(...strapParts(spec, path, lw));
   const mass = GRAMS(Math.PI * Rx * Ry * T * 0.5, JEWELLERY_METALS[spec.metal].density) + (spec.strap === "metal-link" ? 28 : spec.strap === "mesh" ? 14 : 6) * (lw / 0.02);
-  return { parts, mass };
+  return {parts,mass,clock};
 }
 function rotY90(m: MeshArrays, at: V3): MeshArrays {
   // lathe about z -> about +x (z -> x, x -> -z... a rotation about y by +90): (x, y, z) -> (z, y, -x)
@@ -383,7 +397,7 @@ function rotY90(m: MeshArrays, at: V3): MeshArrays {
   return o;
 }
 
-function analogueFace(parts: Part[], spec: WatchSpec, Rx: number, Ry: number, dr: number, z: number): void {
+function analogueFace(parts: Part[], spec: WatchSpec, Rx: number, Ry: number, dr: number, z: number, clock?:WatchClockParts): void {
   const light: V3 = spec.dialColour === "white" || spec.dialColour === "champagne" || spec.dialColour === "silver" || spec.dialColour === "salmon" ? [0.02, 0.02, 0.024] : [0.82, 0.8, 0.74];
   const lume: V3 = spec.dial === "dive" ? [0.55, 0.85, 0.65] : light;
   const mk = empty();
@@ -412,21 +426,22 @@ function analogueFace(parts: Part[], spec: WatchSpec, Rx: number, Ry: number, dr
   // sub-dials (chronograph): three small recessed discs
   if (spec.dial === "chrono") for (const [sx, sy] of [[-0.34, 0], [0.34, 0], [0, -0.36]] as const) { const m = empty(); append(m, lathe([[0, 0], [R * 0.2, 0], [R * 0.2, 0.0001], [R * 0.19, 0.00025], [0, 0.00025]], 20)); const o = empty(); for (let i = 0; i < m.pos.length; i += 3) { o.pos.push(m.pos[i]! + sx * R, m.pos[i + 1]! + sy * R, z + 0.0001 + m.pos[i + 2]!); o.nor.push(m.nor[i]!, m.nor[i + 1]!, m.nor[i + 2]!); } o.ix = m.ix.slice(); parts.push(part("dial", o, [0.004, 0.004, 0.006].map((v, i) => v + (DIAL_COLOURS[spec.dialColour][i]! * 0.5)) as unknown as V3)); }
   // hands: hour, minute (10:08), seconds; a spindle
-  const hands = empty();
-  const hand = (ang: number, L: number, w: number, tail: number, zz: number) => {
+  const hand = (ang: number,L:number,w:number,tail:number,zz:number) => {
+    const hands=empty();
     const c = Math.cos(ang), s = Math.sin(ang), poly: [number, number][] = [[-w / 2, -tail], [w / 2, -tail], [w * 0.28, L * 0.82], [0, L], [-w * 0.28, L * 0.82]];
     const e = extrude(poly, 0.00022), base = hands.pos.length / 3;
     for (let i = 0; i < e.pos.length; i += 3) { const px = e.pos[i]!, py = e.pos[i + 1]!; hands.pos.push(c * py - s * px, s * py + c * px, zz + e.pos[i + 2]!); hands.nor.push(c * e.nor[i + 1]! - s * e.nor[i]!, s * e.nor[i + 1]! + c * e.nor[i]!, e.nor[i + 2]!); }
     for (const ix of e.ix) hands.ix.push(ix + base);
+    return part("metal",hands);
   };
-  const H = Math.PI / 2 - (10 + 8 / 60) / 12 * Math.PI * 2, Mn = Math.PI / 2 - (8 / 60) * Math.PI * 2;
-  hand(H, R * 0.52, 0.0017, 0.0012, z + 0.0004); hand(Mn, R * 0.8, 0.0012, 0.0014, z + 0.0006);
-  parts.push(part("metal", hands));
-  const sec = empty(); { const a = Math.PI / 2 - (36 / 60) * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); append(sec, tube([[-c * R * 0.18, -s * R * 0.18, z + 0.0009], [c * R * 0.8, s * R * 0.8, z + 0.0009]], 0.00014, 4, { caps: true })); }
-  parts.push(part("enamel", sec, spec.dial === "dive" ? [0.75, 0.2, 0.1] : [0.7, 0.12, 0.08]));
+  const H=Math.PI/2-(clock?0:(10+8/60)/12*Math.PI*2),Mn=Math.PI/2-(clock?0:8/60*Math.PI*2);
+  const sec=empty(),a=Math.PI/2-(clock?0:36/60*Math.PI*2),c=Math.cos(a),s=Math.sin(a);
+  append(sec,tube([[-c*R*.18,-s*R*.18,z+.0009],[c*R*.8,s*R*.8,z+.0009]],.00014,4,{caps:true}));
+  (clock?.hands??parts).push(hand(H,R*.52,.0017,.0012,z+.0004),hand(Mn,R*.8,.0012,.0014,z+.0006),
+    part("enamel",sec,spec.dial==="dive"?[.75,.2,.1]:[.7,.12,.08]));
   const sp = empty(); append(sp, lathe([[0, 0], [0.0007, 0], [0.0007, 0.0011], [0, 0.0011]], 10)); const sp2 = empty(); for (let i = 0; i < sp.pos.length; i += 3) { sp2.pos.push(sp.pos[i]!, sp.pos[i + 1]!, z + 0.0002 + sp.pos[i + 2]!); sp2.nor.push(sp.nor[i]!, sp.nor[i + 1]!, sp.nor[i + 2]!); } sp2.ix = sp.ix.slice(); parts.push(part("metal", sp2));
 }
-function smartFace(parts: Part[], spec: WatchSpec, Rx: number, Ry: number, z: number): void {
+function smartFace(parts: Part[], spec: WatchSpec, Rx: number, Ry: number, z: number, clock?:WatchClockParts): void {
   // an analogue-style face with a complication ring and a time readout, in bright flat colours on the black glass
   const R = Math.min(Rx, Ry) * 0.9, m = empty();
   for (const [r, a1, rgb] of [[R * 0.86, 4.2, [0.9, 0.06, 0.2]], [R * 0.74, 3.2, [0.35, 0.9, 0.1]], [R * 0.62, 2.4, [0.1, 0.8, 0.9]]] as const) {
@@ -434,13 +449,20 @@ function smartFace(parts: Part[], spec: WatchSpec, Rx: number, Ry: number, z: nu
     parts.push(part("enamel", p, rgb as unknown as V3));
   }
   void m;
-  digitalFace(parts, Rx * 0.62, Ry * 0.4, z + 0.0001, [0.92, 0.92, 0.95], 0.75);
+  digitalFace(parts,Rx*.62,Ry*.4,z+.0001,clock,[.92,.92,.95],.75);
 }
 const SEG: Record<string, number[]> = { "0": [1, 1, 1, 0, 1, 1, 1], "1": [0, 0, 1, 0, 0, 1, 0], "2": [1, 0, 1, 1, 1, 0, 1], "3": [1, 0, 1, 1, 0, 1, 1], "4": [0, 1, 1, 1, 0, 1, 0], "5": [1, 1, 0, 1, 0, 1, 1], "6": [1, 1, 0, 1, 1, 1, 1], "7": [1, 0, 1, 0, 0, 1, 0], "8": [1, 1, 1, 1, 1, 1, 1], "9": [1, 1, 1, 1, 0, 1, 1] };
-function digitalFace(parts: Part[], Rx: number, Ry: number, z: number, rgb: V3 = [0.03, 0.035, 0.03], k = 1): void {
+export function watchClockTime(date:Date) {
+  const hour=date.getHours(),minute=date.getMinutes(),second=date.getSeconds();
+  const digits=String(hour).padStart(2,"0")+String(minute).padStart(2,"0");
+  return {hour,minute,second,digits,segments:Array.from(digits,d=>SEG[d]!),
+    angles:[-(hour%12+minute/60+second/3600)*Math.PI/6,-(minute+second/60)*Math.PI/30,-second*Math.PI/30]};
+}
+
+function digitalFace(parts:Part[],Rx:number,Ry:number,z:number,clock?:WatchClockParts,rgb:V3=[.03,.035,.03],k=1):void {
   // 10:08 in seven-segment bars: a-g = top, upper-left, upper-right, middle, lower-left, lower-right, bottom
   const h = Math.min(Ry * 0.55, Rx * 0.62) * k, w = h * 0.55, t = h * 0.1, m = empty();
-  const seg = (cx: number, cy: number, horizontal: boolean) => {
+  const seg = (cx:number,cy:number,horizontal:boolean,m:MeshArrays) => {
     const L = horizontal ? w * 0.72 : h * 0.4, poly: [number, number][] = horizontal ? [[-L / 2, 0], [-L / 2 + t, t / 2], [L / 2 - t, t / 2], [L / 2, 0], [L / 2 - t, -t / 2], [-L / 2 + t, -t / 2]] : [[0, -L / 2], [t / 2, -L / 2 + t], [t / 2, L / 2 - t], [0, L / 2], [-t / 2, L / 2 - t], [-t / 2, -L / 2 + t]];
     const e = extrude(poly, 0.00018), base = m.pos.length / 3;
     for (let i = 0; i < e.pos.length; i += 3) { m.pos.push(e.pos[i]! + cx, e.pos[i + 1]! + cy, z + 0.0001 + e.pos[i + 2]!); m.nor.push(e.nor[i]!, e.nor[i + 1]!, e.nor[i + 2]!); }
@@ -450,7 +472,11 @@ function digitalFace(parts: Part[], Rx: number, Ry: number, z: number, rgb: V3 =
   digits.forEach((d, i) => {
     const cx = x0 + i * pitch + (i >= 2 ? pitch * 0.24 : 0), s = SEG[d]!;
     const pos: [number, number, boolean][] = [[0, h / 2, true], [-w / 2, h / 4, false], [w / 2, h / 4, false], [0, 0, true], [-w / 2, -h / 4, false], [w / 2, -h / 4, false], [0, -h / 2, true]];
-    pos.forEach(([px, py, hz], j) => { if (s[j]) seg(cx + px, py + 0, hz); });
+    if(clock)clock.digits.push(pos.map(([px,py,hz])=>{
+      const segment=empty();seg(cx+px,py,hz,segment);
+      return part("enamel",segment,rgb);
+    }));
+    else pos.forEach(([px,py,hz],j)=>{if(s[j])seg(cx+px,py,hz,m);});
   });
   for (const dy of [h * 0.14, -h * 0.14]) { const e = empty(); append(e, sphere([x0 + pitch * 1.62, dy, z + 0.0002], t * 0.55, 4)); append(m, e); }
   parts.push(part("enamel", m, rgb));
@@ -505,8 +531,8 @@ function strapParts(spec: WatchSpec, path: readonly V3[], lw: number): Part[] {
     }
   } else if (spec.strap === "metal-link") {
     // a three-link bracelet: centre links with pins, a clasp plate at the palmar centre
-    const pitch = 0.0062, total = path.reduce((s, p, i) => (i ? s + len(sub(p, path[i - 1]!)) : 0), 0);
-    const n = Math.floor(total / pitch);
+    const total=path.reduce((sum,p,i)=>i?sum+len(sub(p,path[i-1]!)):0,0);
+    const n=Math.max(1,Math.round(total/.0062)),pitch=total/n;
     const seg = (u: number): { p: V3; n: V3 } => { let acc = 0; for (let i = 1; i < path.length; i++) { const d = len(sub(path[i]!, path[i - 1]!)); if (acc + d >= u || i === path.length - 1) { const f = d ? (u - acc) / d : 0, p = add(path[i - 1]!, scl(sub(path[i]!, path[i - 1]!), Math.max(0, Math.min(1, f)))); return { p, n: nrm(crs([1, 0, 0], nrm(sub(path[i]!, path[i - 1]!)))) }; } acc += d; } return { p: path[path.length - 1]!, n: [0, 0, 1] }; };
     const links = empty();
     for (let k = 0; k < n; k++) {
