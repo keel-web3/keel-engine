@@ -61,3 +61,46 @@ export function layerGripDigits(
     return digit.map((angle, joint) => angle + ((motion[i]?.[joint] ?? angle) - angle) * weight);
   });
 }
+
+/** Named contact rules can be shared by a grip pattern, then replaced by an
+ * object- or seed-specific rule with the same ID. */
+export interface GripContactRule {
+  readonly id: string;
+  readonly part: string;
+  readonly surface: string;
+  /** Maximum acceptable depth, in metres. */
+  readonly penetration: number;
+  /** Maximum separation of a contact patch from the surface. Omit for clearance only. */
+  readonly gap?: number;
+  readonly weight?: number;
+}
+
+export function layerGripContacts(...layers: readonly (readonly GripContactRule[])[]): GripContactRule[] {
+  const byId = new Map<string, GripContactRule>();
+  for (const layer of layers) for (const rule of layer) byId.set(rule.id, rule);
+  return [...byId.values()];
+}
+
+/** Measure a whole patch at once. Every point respects penetration, while
+ * contact only requires the nearest point on the prescribed patch to touch.
+ * A missing patch never counts as evidence of contact or clearance.
+ */
+export function scoreGripContacts(
+  rules: readonly GripContactRule[],
+  distances: (part: string, surface: string) => readonly number[] | undefined,
+) {
+  let cost = 0;
+  const contacts = rules.map(rule => {
+    const samples = distances(rule.part, rule.surface);
+    if (!samples?.length || !samples.every(Number.isFinite)) {
+      cost = Infinity;
+      return { id: rule.id, ok: false };
+    }
+    const nearest = Math.min(...samples);
+    const penetration = Math.max(0, -nearest - rule.penetration);
+    const gap = rule.gap === undefined ? 0 : Math.max(0, nearest - rule.gap);
+    cost += (penetration * penetration + gap * gap) * (rule.weight ?? 1);
+    return { id: rule.id, ok: penetration === 0 && gap === 0, nearest, penetration, gap };
+  });
+  return { ok: contacts.every(contact => contact.ok), cost, contacts };
+}
