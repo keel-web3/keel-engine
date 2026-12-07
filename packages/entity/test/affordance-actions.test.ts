@@ -2,7 +2,7 @@
 // an override and which one; with it set, the same check passes.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ACTIONS, actionResidual, actionTarget, layer, socketOnPart, trigger, type ActionFrame, type ActionOverride, type ActionSocket, type V3 } from "../src/affordance-actions.ts";
+import { ACTIONS, actionResidual, actionTarget, alignActionFrames, fitEdgeGrip, gripEdgeOnPart, layer, socketFrame, socketOnPart, trigger, type ActionFrame, type ActionOverride, type ActionSocket, type GripEdge, type V3 } from "../src/affordance-actions.ts";
 import { parseContactRule } from "../src/contact-layers.ts";
 import { solveTwoBone } from "../src/rig.ts";
 
@@ -164,4 +164,71 @@ test("panel actions take panel sockets only; the residual says a palm 5 cm off t
   const bad = actionResidual("press", SCREEN, {}, { palm: { ...target, p: [target.p[0] + .05, target.p[1], target.p[2]] }, tipDistances: [.05] });
   assert.ok(!bad.ok);
   assert.match(bad.line, /^NEEDS (POSITION|OVERRIDE) terminal\.screen panel press/);
+});
+
+// A flat handheld edge uses the same grip as a handle. The hand probe owns
+// clearance, reach and digit contact. A named socket remains available when
+// the generic edge is inaccessible.
+const HANDSET_EDGE: GripEdge = { name: "handset.side", start: [-.06, 0, 0], end: [.06, 0, 0], normal: [0, 1, .2] };
+
+test("an edge keeps the full hand on it and selects the nearest passing sample deterministically", () => {
+  const fit = () => fitEdgeGrip([HANDSET_EDGE], .04, (target) => ({
+    palm: target, tipDistances: target.p[0] < -.005 ? [.002, -.001] : [.024, 0],
+  }));
+  const result = fit();
+  assert.deepEqual(result, fit());
+  assert.equal(result.grip?.source, "edge");
+  assert.equal(result.attempts.length, 2);
+  assert.ok(Math.abs(result.grip!.socket.pos[0] + .01) < 1e-8);
+  assert.ok(result.grip!.socket.extent![0] >= .04);
+  assert.deepEqual(fitEdgeGrip([HANDSET_EDGE], .07, () => assert.fail("hand exceeds edge")).attempts, []);
+});
+
+test("a named grip is a fallback with the same posed-contact requirements", () => {
+  const authored = [{ socket: { ...ROD, name: "handset.custom" }, override: { roll: .2 } }];
+  const result = fitEdgeGrip([HANDSET_EDGE], .04, (target, { socket }) => ({
+    palm: target, tipDistances: socket.name === "handset.custom" ? [0, .002] : [-.012, 0],
+  }), authored);
+  assert.equal(result.grip?.source, "authored");
+  assert.equal(result.attempts.length, 6);
+  assert.deepEqual(result.attempts.map(attempt => attempt.accepted), [false, false, false, false, false, true]);
+  assert.equal(result.grip?.socket.name, "handset.custom");
+  assert.equal(fitEdgeGrip([HANDSET_EDGE], .04, palm => ({ palm, tipDistances: [] }), authored).grip, undefined);
+  assert.equal(fitEdgeGrip([HANDSET_EDGE], .04, palm => ({ palm, tipDistances: [NaN] }), authored).grip, undefined);
+  const backwards = fitEdgeGrip([HANDSET_EDGE], .04, palm => ({
+    palm: { ...palm, x: [-1, 0, 0], z: [0, 0, -1] }, tipDistances: [0],
+  }));
+  assert.equal(backwards.grip, undefined);
+  assert.ok(backwards.attempts.every(attempt => !attempt.accepted && attempt.axisOff! > 3));
+  assert.throws(() => fitEdgeGrip([{ ...HANDSET_EDGE, normal: [1, 0, 0] }], .04, () => undefined), RangeError);
+});
+
+test("a held object's authored socket follows position and all three axes as the hand turns", () => {
+  const local = socketFrame({ ...ROD, pos: [.012, -.035, .008], axis: [0, 0, 1], normal: [1, 0, 0] });
+  for (const turn of [-.65, 0, .95]) {
+    const hand = socketFrame(socketOnPart(ROD, [Math.cos(turn), 0, -Math.sin(turn), 0, 0, 1, 0, 0,
+      Math.sin(turn), 0, Math.cos(turn), 0, 1, .2, -2, 1]));
+    const object = alignActionFrames(local, hand);
+    const matrix = [...object.x, 0, ...object.y, 0, ...object.z, 0, ...object.p, 1];
+    const actual = socketFrame(socketOnPart({ ...ROD, pos: local.p, axis: local.x, normal: local.y }, matrix));
+    for (const key of ["p", "x", "y", "z"] as const) {
+      assert.ok(Math.hypot(...actual[key].map((n, i) => n - hand[key][i]!)) < 1e-8, key);
+    }
+  }
+});
+
+test("one edge contract supports moving handles at different measured radii", () => {
+  for (const [radius, steer] of [[.015, -.2], [.024, .2]] as const) {
+    const edge: GripEdge = { name: "handle", start: [-.075, 0, 0], end: [.075, 0, 0], normal: [0, .2, -1], radius };
+    const c = Math.cos(steer), s = Math.sin(steer);
+    const world = gripEdgeOnPart(edge, [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, .2, 1.05, .32, 1]);
+    const result = fitEdgeGrip([world], .04, (target, { socket }) => {
+      const { palm, tips } = pose(target, socket, ACTIONS.grip!.curl + (.0172 - radius) / .09);
+      return { palm, tipDistances: tips.map(barSurface(socket)) };
+    });
+    assert.equal(result.grip?.source, "edge");
+    assert.deepEqual(result.grip?.socket.pos, [.2, 1.05, .32]);
+    assert.equal(result.grip?.socket.extent?.[1], radius);
+    assert.ok(Math.abs(result.grip!.socket.axis[1] - s) < 1e-8);
+  }
 });

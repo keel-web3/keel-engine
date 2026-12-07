@@ -308,3 +308,113 @@ export function socketOnPart(local: ActionSocket, m: ArrayLike<number>): ActionS
   const D = (v: V3): V3 => norm([m[0]! * v[0] + m[4]! * v[1] + m[8]! * v[2], m[1]! * v[0] + m[5]! * v[1] + m[9]! * v[2], m[2]! * v[0] + m[6]! * v[1] + m[10]! * v[2]]);
   return { ...local, pos: P(local.pos), normal: D(local.normal), axis: D(local.axis) };
 }
+
+/** A finite grip-bearing edge in the object's frame (metres).
+ * The tangent points from start to end. The face normal points toward the palm. */
+export interface GripEdge {
+  readonly name: string;
+  readonly start: V3;
+  readonly end: V3;
+  readonly normal: V3;
+  /** Round handle radius. Omit for an edge already on the object's surface. */
+  readonly radius?: number;
+}
+
+/** Move an authored edge with its part (rigid column-major matrix).
+ * The endpoints carry along the real edge and the normal carries its facing.
+ */
+export function gripEdgeOnPart(edge: GripEdge, matrix: ArrayLike<number>): GripEdge {
+  const socket = {
+    name: edge.name, kind: "grab", pos: edge.start, normal: edge.normal, axis: sub(edge.end, edge.start),
+  };
+  const { pos: start, normal } = socketOnPart(socket, matrix);
+  const { pos: end } = socketOnPart({ ...socket, pos: edge.end }, matrix);
+  return { ...edge, start, end, normal };
+}
+
+export interface GripConnection {
+  readonly socket: ActionSocket;
+  readonly override?: ActionOverride;
+}
+
+export interface GripAttempt extends GripConnection {
+  readonly source: "edge" | "authored";
+  readonly accepted: boolean;
+  /** Unreachable candidates may have no measurable pose. */
+  readonly residual?: ActionResidual;
+  readonly axisOff?: number;
+}
+
+const finite3 = (v: V3) => v.every(Number.isFinite);
+
+/** Resolve a hand placement using the host's real rig and contact probes.
+ * Try the center and then positions along the finite edge. A named connection
+ * is a fallback and must earn the same contact proof as a generated placement.
+ * The callback samples a pose without committing it to the scene.
+ */
+export function fitEdgeGrip(
+  edges: readonly GripEdge[],
+  halfSpan: number,
+  probe: (target: ActionFrame, connection: GripConnection) =>
+    { readonly palm: ActionFrame; readonly tipDistances: readonly number[] } | undefined,
+  authored: readonly GripConnection[] = [],
+): { readonly grip?: GripAttempt; readonly attempts: readonly GripAttempt[] } {
+  if (!(Number.isFinite(halfSpan) && halfSpan > 0)) throw new RangeError("Expected a positive measured hand half span");
+  const attempts: GripAttempt[] = [];
+  const tolerance = actionDef("grip").tolerance;
+
+  function tryGrip(connection: GripConnection, source: GripAttempt["source"]) {
+    const { socket, override = {} } = connection;
+    const target = actionTarget("grip", socket, override);
+    const posed = probe(target, connection);
+    if (!posed || !posed.tipDistances.length || !posed.tipDistances.every(Number.isFinite) ||
+        ![posed.palm.p, posed.palm.x, posed.palm.y, posed.palm.z].every(finite3)) {
+      attempts.push({ ...connection, source, accepted: false });
+      return;
+    }
+    const residual = actionResidual("grip", socket, override, posed);
+    const axisOff = dacos(Math.max(-1, Math.min(1, dot(norm(posed.palm.x), target.x))));
+    const accepted = residual.ok && axisOff <= tolerance.angle;
+    const attempt = { ...connection, source, residual, axisOff, accepted };
+    attempts.push(attempt);
+    if (accepted) return attempt;
+  }
+
+  for (const edge of edges) {
+    const { name, start, end, normal, radius = 0 } = edge;
+    if (![start, end, normal].every(finite3) || !Number.isFinite(radius) || radius < 0) {
+      throw new RangeError(`Invalid grip edge ${name}`);
+    }
+    const tangent = sub(end, start);
+    const length = dhypot(tangent[0], tangent[1], tangent[2]);
+    const axis = norm(tangent);
+    const outward = sub(normal, scl(axis, dot(normal, axis)));
+    if (length <= 1e-8 || dhypot(outward[0], outward[1], outward[2]) <= 1e-8) throw new RangeError(`Degenerate grip edge ${name}`);
+    const travel = length / 2 - halfSpan;
+    if (travel < -1e-8) continue;
+    const centre = scl(add(start, end), .5);
+    for (const fraction of (travel > 1e-8 ? [0, -.5, .5, -1, 1] : [0])) {
+      const offset = fraction * Math.max(0, travel);
+      const socket: ActionSocket = {
+        name, kind: "grab", pos: add(centre, scl(axis, offset)), axis, normal: norm(outward),
+        extent: [length / 2 - Math.abs(offset), radius],
+      };
+      const grip = tryGrip({ socket }, "edge");
+      if (grip) return { grip, attempts };
+    }
+  }
+  for (const connection of authored) {
+    const grip = tryGrip(connection, "authored");
+    if (grip) return { grip, attempts };
+  }
+  return { attempts };
+}
+
+/** The rigid object frame that places its local grip frame on the solved hand
+ * frame. Use the actual posed hand at the attachment tick and while held. */
+export function alignActionFrames(local: ActionFrame, target: ActionFrame): ActionFrame {
+  const axis = (v: V3): V3 => add(add(scl(target.x, dot(local.x, v)), scl(target.y, dot(local.y, v))), scl(target.z, dot(local.z, v)));
+  const x = axis([1, 0, 0]), y = axis([0, 1, 0]), z = axis([0, 0, 1]);
+  const localOrigin = add(add(scl(x, local.p[0]), scl(y, local.p[1])), scl(z, local.p[2]));
+  return { p: sub(target.p, localOrigin), x, y, z };
+}
