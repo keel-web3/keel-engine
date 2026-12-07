@@ -45,6 +45,8 @@ export interface HemSpec {
   readonly rows?: number; readonly cols?: number;
   /** the seam's distance above the ankle along the shin (m): above every shaft's collar; default 12 cm */
   readonly seamAbove?: number;
+  /** Designed hem above the ankle along the shin (m). Zero is full length. */
+  readonly hemAbove?: number;
   /** the pant leg's radius at the knee (shin side) and its hem opening (m): clothing's PANT_PROFILES kneeShin, hemBooted */
   readonly kneeR: number; readonly hemR: number;
   /** cloth wall (m); default the class table's fabric.denim thickness */
@@ -133,7 +135,7 @@ export class HemDrape {
     const laws = denimLaws();
     this.laws = laws;
     this.spec = {
-      fit: spec.fit, rows: spec.rows ?? 8, cols: spec.cols ?? 20, seamAbove: spec.seamAbove ?? 0.12, kneeR: spec.kneeR, hemR: spec.hemR,
+      fit: spec.fit, rows: spec.rows ?? 8, cols: spec.cols ?? 20, seamAbove: spec.seamAbove ?? 0.12, hemAbove: Math.max(0,spec.hemAbove??0), kneeR: spec.kneeR, hemR: spec.hemR,
       wall: spec.wall ?? laws.wall, breakAllowance: spec.breakAllowance, skinKnee: spec.skinKnee ?? 0.045, skinAnkle: spec.skinAnkle ?? 0.036,
       standoff: spec.standoff ?? 0.002, margin: spec.margin ?? 0.0015, seed: spec.seed ?? 0, damping: spec.damping ?? 0.06, phase: spec.phase ?? 0,
       compliance: { bend: spec.compliance?.bend ?? 4e-6, ring: spec.compliance?.ring ?? 1e-6, shear: spec.compliance?.shear ?? 2e-6 },
@@ -167,7 +169,7 @@ export class HemDrape {
 
   /** The rest tube's radius at row i (m): the pant cone continued from the seam to the hem opening, then the opening. */
   radiusAt(i: number): number {
-    const s = this.spec, t = Math.min(1, (i / (this.R - 1)) * this.length / s.seamAbove);
+    const s = this.spec, t = Math.min(1, (i / (this.R - 1)) * this.length / Math.max(.01,s.seamAbove-s.hemAbove));
     return this.seamR + (s.hemR - this.seamR) * t;
   }
 
@@ -185,11 +187,13 @@ export class HemDrape {
     const above = Math.min(s.seamAbove, 0.8 * L);
     this.seamAbove = above;
     this.seam[0] = f.ankle[0] - a[0] * above; this.seam[1] = f.ankle[1] - a[1] * above; this.seam[2] = f.ankle[2] - a[2] * above;
-    this.seamR = s.kneeR + (s.hemR - s.kneeR) * ((L - above) / L);
+    const crop=Math.min(s.hemAbove,Math.max(0,above-.025));
+    const hanging=above-crop;
+    this.seamR = s.kneeR + (s.hemR - s.kneeR) * ((L - above) / (L-crop));
     const ru = rideUp(f.kneeFlex, f.hipFlex);
     if (this.colLength.length !== N) this.colLength = new Float64Array(N);
     let sum = 0;
-    for (let j = 0; j < N; j++) { const c = this.cosA[j]!; sum += this.colLength[j] = Math.max(0.5 * above, above + s.breakAllowance - ru * (1 - RIDE_UP.back * Math.max(0, -c))); }
+    for (let j = 0; j < N; j++) { const c = this.cosA[j]!; sum += this.colLength[j] = Math.max(0.5 * hanging, hanging + s.breakAllowance - ru * (1 - RIDE_UP.back * Math.max(0, -c))); }
     // (the mean column: the rest tube's flare and the compression measure read it)
     this.length = sum / N;
     const H = this.colLength, M = this.crest.length;
