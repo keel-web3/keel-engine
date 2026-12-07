@@ -13,6 +13,7 @@
     "./attachment-audit": "./src/attachment-audit.ts",
     "./socket-motion": "./src/socket-motion.ts",
     "./joint-audit": "./src/joint-audit.ts",
+    "./fit-range": "./src/fit-range.ts",
     "./joints": "./src/joints.ts",
     "./joint-limits": "./src/joint-limits.ts",
     "./authored-motion": "./src/authored-motion.ts",

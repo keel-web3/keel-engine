@@ -157,3 +157,29 @@ const child = openVisor(posedHelmetHinge, [0, -.03, 0], {
 Use the returned position and axes to pose the part, and sample its actual
 drawn anchors afterward for the audit. The existing `keel/rig/joints` recipe
 continues to handle anatomical swing, twist and coupled ranges on skeletons.
+
+## Establish a range for a recipe
+
+1. Choose the motion the joint actually allows. A hinge needs a signed angle
+   around its pivot axis. A ball joint needs a bend or separate swing and twist.
+   A slider needs displacement along the rail. A garment seam can slide along
+   its surface while still requiring a small gap normal to the surface.
+2. Establish hard stops from the built hinge, anatomy recipe or approved
+   extreme pose. Measure in its local frame using the actual rendered
+   landmarks. A global plane gives misleading knee angles during a sideways
+   boarding step.
+3. Mark one take as reference only after reviewing it visually. Include the
+   intended extremes and measure repeatability separately. Use
+   `calibrateFitRange` from `@keel-engine/entity/fit-range` with the approved
+   samples, the measurement allowance and the hard stops to propose a band.
+4. Supply a separate validation take. The evaluator reports exact offending
+   ticks and excess, leaves the proposed range unchanged and rejects a
+   reference that itself crosses the hard stops. Review both ends of any
+   handoff. A segmented garment may need a different contact declaration
+   under compression rather than a larger tolerance for its standing fit.
+
+The Redline boarding example has two different questions. The boot socket
+must follow its solved ankle. The denim overlap can slide as the hips load
+onto the cushion. The unfaded attachment target is a strain diagnostic during
+that transition, so a large distance there warrants inspecting the drawn seam
+and the allowed slide as separate measurements.
