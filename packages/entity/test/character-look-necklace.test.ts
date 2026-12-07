@@ -115,9 +115,9 @@ test("a tucked loop retained at the nape stays attached during settling and moti
     return Math.hypot(a[0] - point[0], a[1] - point[1], a[2] - point[2]);
   };
   tucked.settle(180);
-  expect(measure()).toBeLessThanOrEqual(reach + 1e-8);
+  assert.ok(measure() <= reach + 1e-8);
   tucked.freeze();
   for (let i = 0; i < 100; i++) tucked.step(1 / 60, [Math.sin(i*.08)*4,0,2]);
-  expect(measure()).toBeLessThanOrEqual(reach + 1e-8);
-  expect(() => new ChainSim(HER_NECKLACE, shell, NECK, { friction, napeSupport: { point, reach: -.1 } })).toThrow("Invalid necklace nape support");
+  assert.ok(measure() <= reach + 1e-8);
+  assert.throws(() => new ChainSim(HER_NECKLACE, shell, NECK, { friction, napeSupport: { point, reach: -.1 } }), /Invalid necklace nape support/);
 });
