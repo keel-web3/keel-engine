@@ -338,7 +338,7 @@ export function earringParts(spec: EarringSpec, thick: number, o: { nodes?: read
       parts.push(part("metal", head));
       const nodes = o.nodes ?? defaultNodes(spec, 0);
       const chain = empty();
-      append(chain, tube(nodes.slice(0, Math.max(2, nodes.length - 1)), 0.00026, 5, { caps: true }));
+      append(chain, tube(nodes, 0.00026, 5, { caps: true }));
       append(chain, torusRing(nodes[0]!, 0.0016, 0.00026));
       parts.push(part("metal", chain));
       const end = nodes[nodes.length - 1]!, up = nrm(sub(nodes[nodes.length - 2] ?? [0, 1, 0], end));
