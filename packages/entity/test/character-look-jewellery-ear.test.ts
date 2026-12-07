@@ -114,7 +114,11 @@ test("measured lobe anchors stay on their separate bands and bound recipe adjust
     assert.ok(Math.abs(adjusted.p[2] - first.p[2] + .003) < 1e-8);
     assert.deepEqual(fitEarSite(model, "tragus", { offset: [4, -2] }), resolveSite(model, "tragus"));
     assert.equal(fitEarSite({ ...model, lobeRay: () => ({ outer: .092, inner: .0913 }) }, "lobe1"), null);
-    assert.equal(fitEarSite({ ...model, lobeRay: (y) => Math.abs(y - first.p[1]) < .0007 ? { outer: .092, inner: .086 } : null }, "lobe1", { gauge: .00121, padding: .0004 }), null);
+    assert.equal(fitEarSite({ ...model, lobeRay: (y,z) => Math.hypot(y - first.p[1], z - first.p[2]) < .00015 ? { outer: .092, inner: .086 } : null }, "lobe1", { gauge: .00121, padding: .0004 }), null);
+    const joined = fitEarSite({ ...model, lobeRay: (y,z) => Math.hypot(y - second.p[1], z - second.p[2]) < .00062 ? { outer: .092, inner: .086 } : null }, "lobe2", { gauge: .00117 })!;
+    assert.deepEqual(joined, second);
+    const higher = fitEarSite({ ...model, lobeRay: (y) => y - base.lobe[1] >= .0077 && y - base.lobe[1] <= .0102 ? { outer: .092, inner: .086 } : null }, "lobe1", { gauge: .00121 })!;
+    assert.ok(higher.p[1] > first.p[1] && higher.p[1] < second.p[1]);
   }
   const p = { site: "lobe1" as const, item: spec({}) };
   assert.notEqual(earringKey({ L: [p], R: [] }), earringKey({ L: [{ ...p, anchor: { offset: [.001, 0] } }], R: [] }));

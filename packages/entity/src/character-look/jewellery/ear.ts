@@ -247,13 +247,26 @@ function measuredLobe(m: EarModel, name: EarSiteName, guess: V3, options: EarSit
   };
   let best: { p: V3; n: V3; thick: number } | null = null;
   let error = Infinity;
-  for (let j = -3; j <= 3; j++) for (let k = -10; k <= 10; k++) {
+  // Where the free bottom of a lobe is narrow, the first hole may sit
+  // slightly higher within its own band. Keep the lower point preferred.
+  const upperSteps = name === "lobe1" ? 8 : 3;
+  for (let j = -3; j <= upperSteps; j++) for (let k = -10; k <= 10; k++) {
     const y = targetY + j * .0005, z = targetZ + k * .0005;
     const ray = measure(y, z);
     if (!ray) continue;
     const cost = (2 * j * j + .5 * k * k) * .00015 - Math.min(ray.thick, .007) * .8;
-    if (cost >= error || !measure(y - edge, z) || !measure(y + edge, z) || !measure(y, z - edge) || !measure(y, z + edge)) continue;
-    error = cost;
+    // At the lobe-to-head junction a lateral sample can lose the gap
+    // behind the flap. Prefer surrounding support without requiring an
+    // isolated flap on every side of an otherwise measured channel.
+    const supportBonus = .00005;
+    if (cost - 4 * supportBonus >= error) continue;
+    const supportAt = (r: number) => [measure(y - r, z), measure(y + r, z), measure(y, z - r), measure(y, z + r)].filter(Boolean).length;
+    const support = supportAt(edge);
+    const score = cost - support * supportBonus;
+    // A fold behind the lobe can obscure the second hit on the wider
+    // rays. Require a coherent local patch and keep the full depth floor.
+    if (score >= error || (support < 2 && supportAt(edge * .35) < 2)) continue;
+    error = score;
     best = { p: [out * ray.outer, y, z], n: [out, 0, 0], thick: ray.thick };
   }
   return best;
