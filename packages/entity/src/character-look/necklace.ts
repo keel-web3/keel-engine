@@ -290,7 +290,7 @@ export class ChainSim {
     // (pushed out of the shell where the ring started inside it, then at rest: a push left in prev would be a velocity of
     // centimetres per substep and throw the chain off her)
     for (let k = 0; k < this.count; k++) this.collide(k, true);
-    this.supportNape();
+    this.supportGuides();
     this.prev.set(this.pos);
   }
 
@@ -383,7 +383,7 @@ export class ChainSim {
     this.pos[i] = F.rest[i]! + dx * c; this.pos[i + 1] = F.rest[i + 1]! + dy * c; this.pos[i + 2] = F.rest[i + 2]! + dz * c;
   }
 
-  private supportNape(): void {
+  private supportGuides(): void {
     for(const { index, point, reach } of this.guides) {
       const i = index*3, [x,y,z] = point;
       const dx=this.pos[i]!-x, dy=this.pos[i+1]!-y, dz=this.pos[i+2]!-z;
@@ -414,7 +414,7 @@ export class ChainSim {
       if (this.frozen) for (let k = 0; k < m; k++) this.tether(k);
       // (friction once, mid-solve; the passes after it give the links the last word)
       for (let k = 0; k < m; k++) this.collide(k, !friction || it !== iterations >> 1);
-      this.supportNape();
+      this.supportGuides();
     }
   }
 
@@ -541,7 +541,7 @@ export class ChainSim {
 
   /** The rest state, for the per-outfit cache. */
   snapshot(): Float64Array { return this.pos.slice(); }
-  restore(s: Float64Array): void { this.pos.set(s); this.prev.set(s); }
+  restore(s: Float64Array): void { this.pos.set(s); this.prev.set(s); this.tensionImpulse.fill(0); }
 
   /** The chain's deepest point against the full shell: min over nodes of (shell distance - radius); >= 0 is outside. */
   clearance(): { min: number; at: number } {
@@ -561,6 +561,25 @@ export class ChainSim {
     const b = this.at(0), c = this.at(this.n), d: V3 = [c[0] - b[0], c[1] - b[1], c[2] - b[2]], l = Math.hypot(d[0], d[1], d[2]) || 1;
     return { bail: b, centre: c, down: [d[0] / l, d[1] / l, d[2] / l] };
   }
+  /** Read the shell classes that received the line, and its height around the neck. */
+  contactSummary(nearM = .002) {
+    if (!Number.isFinite(nearM) || nearM < 0) throw new RangeError("Invalid contact probe distance");
+    const bySurface: Record<string, number> = Object.create(null);
+    const [nx, , nz] = scl(addv(this.neck.notch, this.neck.c7), .5);
+    let minY = Infinity, maxY = -Infinity, turns = 0;
+    for (let i = 0; i < this.n; i++) {
+      const [x,y,z] = this.at(i), next = this.at((i+1)%this.n);
+      const a=Math.atan2(x-nx,z-nz), b=Math.atan2(next[0]-nx,next[2]-nz);
+      turns += Math.atan2(Math.sin(b-a),Math.cos(b-a));
+      minY = Math.min(minY,y); maxY = Math.max(maxY,y);
+      if (this.shell.d(x,y,z) - this.radius <= nearM) {
+        const surface = this.shell.surface?.(x,y,z) ?? "skin";
+        bySurface[surface] = (bySurface[surface] ?? 0) + 1;
+      }
+    }
+    return { bySurface, minY, maxY, turns: Math.round(turns/(2*Math.PI)) };
+  }
+
   /** Whether node k touched the shell in the last pass (for the contact strip). */
   touching(k: number): boolean { return this.contact[k] === 1; }
 }
