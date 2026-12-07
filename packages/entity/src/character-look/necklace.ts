@@ -228,7 +228,9 @@ export class ChainSim {
     this.rest = this.worn / this.n;
     this.radius = spec.gauge / 2;
     this.hasPendant = spec.pendant.kind !== "none";
-    this.bail = this.hasPendant ? Math.max(0.0025, spec.pendant.size * 0.18) : 0;
+    // Size is the full height. The physical centre hangs below the
+    // top edge, with room for the small loop that meets the chain.
+    this.bail = this.hasPendant ? Math.max(.0025, spec.pendant.size * .55) : 0;
     const m = this.n + (this.hasPendant ? 1 : 0);
     this.pos = new Float64Array(m * 3);
     this.prev = new Float64Array(m * 3);
@@ -279,7 +281,7 @@ export class ChainSim {
   at(i: number): V3 { return [this.pos[i * 3]!, this.pos[i * 3 + 1]!, this.pos[i * 3 + 2]!]; }
   private set(i: number, p: V3): void { this.pos[i * 3] = p[0]; this.pos[i * 3 + 1] = p[1]; this.pos[i * 3 + 2] = p[2]; }
   get count(): number { return this.n + (this.hasPendant ? 1 : 0); }
-  private rad(k: number): number { return k === this.n ? Math.max(this.radius, 0.0006) : this.radius; }
+  private rad(k: number): number { return k === this.n ? Math.max(this.radius, this.spec.pendant.size * .12, .0006) : this.radius; }
 
   /** The shell's outward normal at p. */
   normal(x: number, y: number, z: number): V3 {
