@@ -182,6 +182,8 @@ export interface ChainSimOptions {
   readonly gravity?: V3;
   /** constraint iterations per runtime substep (default 6) */
   readonly iterations?: number;
+  /** Nape contact for a loop retained by a tucked collar. Metres in shell space. */
+  readonly napeSupport?: { readonly point: V3; readonly reach: number };
 }
 
 /**
@@ -239,6 +241,10 @@ export class ChainSim {
     if (this.hasPendant) this.inv[this.n] = 1 / Math.min(8 * link, Math.max(link, spec.pendant.mass / 1000));
     this.gravity = opts.gravity ?? [0, -9.81, 0];
     this.iterations = opts.iterations ?? 6;
+    const nape = opts.napeSupport;
+    if (nape && (!nape.point.every(Number.isFinite) || !Number.isFinite(nape.reach) || nape.reach < 0)) {
+      throw new RangeError("Invalid necklace nape support");
+    }
     this.putOn();
   }
 
@@ -266,6 +272,7 @@ export class ChainSim {
     // (pushed out of the shell where the ring started inside it, then at rest: a push left in prev would be a velocity of
     // centimetres per substep and throw the chain off her)
     for (let k = 0; k < this.count; k++) this.collide(k, true);
+    this.supportNape();
     this.prev.set(this.pos);
   }
 
@@ -351,6 +358,19 @@ export class ChainSim {
     this.pos[i] = F.rest[i]! + dx * c; this.pos[i + 1] = F.rest[i + 1]! + dy * c; this.pos[i + 2] = F.rest[i + 2]! + dz * c;
   }
 
+  private supportNape(): void {
+    const support = this.opts.napeSupport;
+    if (!support) return;
+    const back = Math.round(this.n / 2), i = back * 3;
+    const [x,y,z] = support.point;
+    const dx = this.pos[i]! - x, dy = this.pos[i + 1]! - y, dz = this.pos[i + 2]! - z;
+    const distance = Math.hypot(dx,dy,dz);
+    if (distance > support.reach) {
+      const scale = support.reach / distance;
+      this.pos[i] = x + dx*scale; this.pos[i+1] = y + dy*scale; this.pos[i+2] = z + dz*scale;
+    }
+  }
+
   private solve(iterations: number, friction: boolean): void {
     const m = this.count;
     for (let it = 0; it < iterations; it++) {
@@ -361,6 +381,7 @@ export class ChainSim {
       if (this.frozen) for (let k = 0; k < m; k++) this.tether(k);
       // (friction once, mid-solve; the passes after it give the links the last word)
       for (let k = 0; k < m; k++) this.collide(k, !friction || it !== iterations >> 1);
+      this.supportNape();
     }
   }
 

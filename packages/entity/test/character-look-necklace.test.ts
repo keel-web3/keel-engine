@@ -105,3 +105,19 @@ test("chain mesh topology: a function of the recipe and the worn length, not of 
   }
   assert.equal(contactStrip(a, shell, 0.004, 0.00015, 0.0025, s.worn).pos.length, contactStrip(b, shell, 0.004, 0.00015, 0.0025, s.worn).pos.length);
 });
+
+test("a tucked loop retained at the nape stays attached during settling and motion", () => {
+  const point: [number, number, number] = [0, .21, -.077];
+  const reach = .004;
+  const tucked = new ChainSim(HER_NECKLACE, shell, NECK, { friction, napeSupport: { point, reach } });
+  const measure = () => {
+    const a = tucked.at(Math.round(tucked.n / 2));
+    return Math.hypot(a[0] - point[0], a[1] - point[1], a[2] - point[2]);
+  };
+  tucked.settle(180);
+  expect(measure()).toBeLessThanOrEqual(reach + 1e-8);
+  tucked.freeze();
+  for (let i = 0; i < 100; i++) tucked.step(1 / 60, [Math.sin(i*.08)*4,0,2]);
+  expect(measure()).toBeLessThanOrEqual(reach + 1e-8);
+  expect(() => new ChainSim(HER_NECKLACE, shell, NECK, { friction, napeSupport: { point, reach: -.1 } })).toThrow("Invalid necklace nape support");
+});
