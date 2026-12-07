@@ -49,19 +49,16 @@ function render() {
       if (joint.status !== "ok" && finite(p(joint.pivot))) point(draw(p(joint.pivot)), "#ff9774", 8, true);
     }
     for (const result of results) {
-      if (result.id.includes(" span")) continue;
+      if (inspect.hiddenConnections.includes(result.id)) continue;
       const pass = result.gapM <= result.toleranceM, color = pass ? "#6fddb2" : "#ff636d";
       const expected = draw(result.expected), actual = draw(result.actual);
       line(expected, actual, color, 3); point(expected, color, 5, true); point(actual, color, 4, false);
     }
     ctx.font = "13px system-ui";
-    const focusSide = view.value === "front" || view.value === "rear" ? ["left", "right"] : ["left"];
-    for (const name of joints) {
-      const parts = name.split(".");
-      if (!finite(p(name)) || parts[0] !== "skeleton"
-          || (parts.length === 3 && (!focusSide.includes(parts[1]) || !["hip","knee","ankle"].includes(parts[2])))) continue;
+    for (const [name, label] of Object.entries(inspect.diagramLabels ?? {})) {
+      if (!finite(p(name))) continue;
       const [x, y] = draw(p(name));
-      ctx.fillStyle = "#e0edf5"; ctx.fillText(parts.at(-1), x + 8, y - 6);
+      ctx.fillStyle = "#e0edf5"; ctx.fillText(label, x + 8, y - 6);
     }
   }
   output.textContent = "Tick " + frame.tick + (frame.seconds === undefined ? "" : " · " + frame.seconds.toFixed(3) + " s") + (frame.label ? " · " + frame.label : "");

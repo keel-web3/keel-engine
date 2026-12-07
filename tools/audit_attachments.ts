@@ -10,6 +10,9 @@ import { reviewScript } from "./attachment_review_ui.ts";
 interface CapturedTake {
   readonly label?: string;
   readonly videoFile?: string;
+  readonly focusTick?: number;
+  readonly diagramLabels?: Readonly<Record<string, string>>;
+  readonly hiddenConnections?: readonly string[];
   readonly declarations: readonly AttachmentDeclaration[];
   readonly frames: readonly (AttachmentFrame & { readonly label?: string; readonly yaw?: number })[];
   readonly skeleton?: readonly (readonly [from: string, to: string])[];
@@ -54,7 +57,8 @@ if (clip && (!/^[a-z0-9][a-z0-9 _.-]*\.(mp4|webm)$/i.test(clip) || clip.includes
 const replay = clip ? `<video id="replay" controls playsinline preload="metadata" src="${escape(clip)}"></video>` : "";
 const jump = (tick: number) => `<a href="#inspection" data-tick="${tick}">${tick}</a>`;
 const inspectionData = JSON.stringify({ frames: take.frames, skeleton: take.skeleton ?? [], samples: Object.fromEntries(samples),
-  issues: Object.fromEntries(issues), angles: Object.fromEntries(angles), redTicks }).replaceAll("<", "\\u003c");
+  issues: Object.fromEntries(issues), angles: Object.fromEntries(angles), redTicks,
+  diagramLabels: take.diagramLabels, hiddenConnections: take.hiddenConnections ?? [] }).replaceAll("<", "\\u003c");
 const summary = report.attachments.map(link =>
   `<tr class="${link.failed ? "red" : ""}"><th scope="row" title="${escape(link.child)} → ${escape(link.parent)}">${escape(link.id)}</th><td>${link.samples}</td><td>${link.skipped}</td><td>${link.failed}</td><td>${link.maxGapM === null ? "—" : (link.maxGapM * 1000).toFixed(2) + " mm"}</td><td>${link.firstErrorTick === null ? "—" : jump(link.firstErrorTick)}</td><td>${link.worst ? jump(link.worst.tick) : "—"}</td></tr>`).join("");
 const timeline = take.frames.map(frame => {
@@ -77,7 +81,7 @@ writeFileSync(html, `<!doctype html><html lang="en"><meta charset="utf-8"><meta 
 <section id="inspection"><h2>Inspect a tick</h2><p>Blue skeleton · square expected point · dot actual point · red gap over recipe tolerance · orange joint limit</p>
 <label for="view">View</label> <select id="view"><option value="side">Side</option><option value="front">Front</option><option value="rear">Rear</option><option value="elevated">Elevated</option></select>
 <button id="prev">Previous tick</button> <button id="next">Next tick</button> <button id="first-error" ${redTicks.length ? "" : "disabled"}>First flagged tick</button>
-<label for="frame" id="frame-info">Frame</label><input type="range" id="frame" min="0" max="${take.frames.length - 1}" value="${Math.max(0, take.frames.findIndex(frame => frame.tick === redTicks[0]))}">
+<label for="frame" id="frame-info">Frame</label><input type="range" id="frame" min="0" max="${take.frames.length - 1}" value="${Math.max(0, take.frames.findIndex(frame => frame.tick === (take.focusTick ?? redTicks[0])))}">
 <div class="inspect-grid"><canvas id="rig" width="560" height="440" aria-label="Projected skeleton and attachment gaps"></canvas>${replay}</div>
 <ul id="frame-detail"></ul></section>
 <div class="data"><table><caption>Declared attachments</caption><thead><tr><th>Connection</th><th>Measured</th><th>Skipped</th><th>Failed</th><th>Peak gap</th><th>First failure</th><th>Peak tick</th></tr></thead><tbody>${summary}</tbody></table></div>

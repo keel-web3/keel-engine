@@ -111,6 +111,9 @@ In the take JSON, set `skeleton` to pairs of landmark names to draw the posed
 rig. For a character moving across the world, set each frame's `yaw` to its
 facing in radians. The offline report can switch front, rear, side or elevated
 views, scrub individual simulation ticks and seek a synchronized recording.
+Use `focusTick` to open a flagged moment, `diagramLabels` to name selected
+landmarks in the diagram, and `hiddenConnections` to omit redundant lines
+from the drawing while keeping their measured values and errors.
 Blue lines join posed joints. The square and circle show the expected and
 measured attachment positions. A red connector means the gap exceeds the recipe
 tolerance. The report lists failed declarations when a landmark is missing.
