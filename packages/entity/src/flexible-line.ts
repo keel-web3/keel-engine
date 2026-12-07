@@ -65,3 +65,33 @@ export function lineBendChord(segmentLength: number, bendRadius: number): number
   const half = segmentLength / (2 * bendRadius);
   return 2 * segmentLength * Math.sqrt(1 - half * half);
 }
+
+export interface LineSupportSample {
+  /** Sample index from a rendered or subdivided centreline. */
+  readonly index: number;
+  /** Signed clearance from the outside of the strand to the drawn surface. */
+  readonly clearanceM: number;
+  /** Scene-local support name, such as "back binding" or "left shoulder". */
+  readonly surface: string;
+  /** Free drape has a penetration limit, while a supported span has both limits. */
+  readonly maxGapM?: number;
+}
+
+export function reviewLineSupport(samples: readonly LineSupportSample[], penetrationAllowanceM: number) {
+  if (!Number.isFinite(penetrationAllowanceM) || penetrationAllowanceM < 0) {
+    throw new RangeError("Invalid line penetration allowance");
+  }
+  const issues: (LineSupportSample & { reason: "penetration" | "floating" | "invalid" })[] = [];
+  for (const sample of samples) {
+    const {clearanceM, maxGapM} = sample;
+    if (!Number.isFinite(clearanceM) || (maxGapM !== undefined && (!Number.isFinite(maxGapM) || maxGapM < 0))) {
+      issues.push({...sample,reason:"invalid"});
+    } else if (clearanceM < -penetrationAllowanceM) {
+      issues.push({...sample,reason:"penetration"});
+    } else if (maxGapM !== undefined && clearanceM > maxGapM) {
+      issues.push({...sample,reason:"floating"});
+    }
+  }
+  return { status: issues.length ? "red" as const : samples.length ? "pass" as const : "unmeasured" as const,
+    measured: samples.length, issues };
+}
