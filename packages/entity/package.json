@@ -41,6 +41,7 @@
     "./garment/hem-drape": "./src/garment/hem-drape.ts",
     "./garment/layer-edge": "./src/garment/layer-edge.ts",
     "./garment/shoe-field": "./src/garment/shoe-field.ts",
+    "./garment/surface-attachment": "./src/garment/surface-attachment.ts",
     "./character-hair": "./src/character-hair/index.ts",
     "./character-face": "./src/character-face/index.ts",
     "./speech": "./src/speech/index.ts",
