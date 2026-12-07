@@ -178,6 +178,16 @@ continues to handle anatomical swing, twist and coupled ranges on skeletons.
    handoff. A segmented garment may need a different contact declaration
    under compression rather than a larger tolerance for its standing fit.
 
+To check the range from a shell, save `reference` and `validation` arrays of
+`{ tick, value }` objects, plus `hardRange` and `allowance` in the same units.
+
+```bash
+bun tools/calibrate_fit_range.ts reviewed-takes.json fit-range.json
+```
+
+This keeps each validation failure in the JSON and exits with status 1 on a
+red result, so a recipe build can treat the review as a test.
+
 The Redline boarding example has two different questions. The boot socket
 must follow its solved ankle. The denim overlap can slide as the hips load
 onto the cushion. The unfaded attachment target is a strain diagnostic during
