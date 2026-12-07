@@ -36,7 +36,11 @@ test("the bind attachment preserves signed separation under carrier rotation and
     pose[i + 1] = -z - .2; pose[i + 2] = y + .03;
   }
   const half = pose.slice(), released = pose.slice(), thigh = pose.slice(9);
+  const target = new Float64Array(3);
+  assert.equal(fit.sampleTarget(pose, 0, target), true);
+  assert.deepEqual(pose, released);
   fit.apply(pose, 1);
+  assert.deepEqual(pose.subarray(0, 3), target);
   fit.apply(half, i => i === 0 ? .5 : 0);
   fit.apply(released, 0);
   near(pose[0]!, .045); near(pose[1]!, -.133); near(pose[2]!, -.067);
@@ -82,6 +86,10 @@ test("links clamp to a triangle edge, distance feathers, and runtime skips a col
   collapsed.set(collapsed.slice(3, 6), 6);
   collapsed.set(collapsed.slice(3, 6), 9);
   const before = collapsed.slice();
+  const target = [1, 2, 3];
+  assert.equal(fit.sampleTarget(collapsed, 0, target), false);
+  assert.equal(fit.sampleTarget(points, 1, target), false);
+  assert.deepEqual(target, [1, 2, 3]);
   fit.apply(collapsed, 1);
   assert.deepEqual(collapsed, before);
   assert.throws(() => fit.apply(points.subarray(0, 8), 1), /bind mesh/);

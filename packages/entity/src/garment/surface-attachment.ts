@@ -39,9 +39,14 @@ export interface SurfaceAttachmentLink {
   readonly weight: number;
 }
 
+type AttachmentOutput = number[] | Float32Array | Float64Array;
+
 export interface SurfaceAttachment {
   readonly count: number;
   readonly links: readonly SurfaceAttachmentLink[];
+  /** Read the unfaded target of a link without changing the pose. Returns
+   * false for a missing link or collapsed carrier, leaving `out` alone. */
+  sampleTarget(positions: ArrayLike<number>, linkIndex: number, out: AttachmentOutput): boolean;
   /** Apply once to fresh skinned positions, after the carrier is posed.
    * A blend of zero leaves the current skin pose alone. */
   apply(positions: Float32Array | Float64Array, blend: number | ((subjectVertex: number) => number)): void;
@@ -169,24 +174,37 @@ export function buildSurfaceAttachment(
     const fade = unit((Math.sqrt(best) - fullWithin) / (reach - fullWithin));
     links.push({ subject: i, carrier: nearest.vertices, barycentric, restOffset, weight: mask * (1 - fade * fade * (3 - 2 * fade)) });
   }
+  const target = new Float64Array(3);
+  function readTarget(positions: ArrayLike<number>, link: SurfaceAttachmentLink, out: AttachmentOutput): boolean {
+    const a = link.carrier[0] * 3, b = link.carrier[1] * 3, c = link.carrier[2] * 3;
+    if (!triangleFrame(positions, a, b, c, basis)) return false;
+    const w0 = link.barycentric[0], w1 = link.barycentric[1], w2 = link.barycentric[2];
+    const u = link.restOffset[0], v = link.restOffset[1], w = link.restOffset[2];
+    for (let axis = 0; axis < 3; axis++) {
+      out[axis] = positions[a + axis]! * w0 + positions[b + axis]! * w1 + positions[c + axis]! * w2
+        + basis[axis]! * u + basis[axis + 3]! * v + basis[axis + 6]! * w;
+    }
+    return true;
+  }
   return {
     count: links.length,
     links,
+    sampleTarget(positions, linkIndex, out) {
+      if (positions.length !== positionLength) throw new RangeError("Attachment pose does not match its bind mesh");
+      if (out.length < 3) throw new RangeError("Surface attachment target needs three coordinates");
+      const link = links[linkIndex];
+      return link ? readTarget(positions, link, out) : false;
+    },
     apply(positions, blend) {
       if (positions.length !== positionLength) throw new RangeError("Attachment pose does not match its bind mesh");
       if (typeof blend === "number" && blend <= 0) return;
       for (let l = 0; l < links.length; l++) {
         const link = links[l]!;
         const amount = link.weight * unit(typeof blend === "number" ? blend : blend(link.subject));
-        if (!(amount > 0)) continue;
-        const a = link.carrier[0] * 3, b = link.carrier[1] * 3, c = link.carrier[2] * 3, i = link.subject * 3;
-        const w0 = link.barycentric[0], w1 = link.barycentric[1], w2 = link.barycentric[2];
-        const u = link.restOffset[0], v = link.restOffset[1], w = link.restOffset[2];
-        if (!triangleFrame(positions, a, b, c, basis)) continue;
+        if (!(amount > 0) || !readTarget(positions, link, target)) continue;
+        const i = link.subject * 3;
         for (let axis = 0; axis < 3; axis++) {
-          const target = positions[a + axis]! * w0 + positions[b + axis]! * w1 + positions[c + axis]! * w2
-            + basis[axis]! * u + basis[axis + 3]! * v + basis[axis + 6]! * w;
-          positions[i + axis] = positions[i + axis]! + (target - positions[i + axis]!) * amount;
+          positions[i + axis] = positions[i + axis]! + (target[axis]! - positions[i + axis]!) * amount;
         }
       }
     },
