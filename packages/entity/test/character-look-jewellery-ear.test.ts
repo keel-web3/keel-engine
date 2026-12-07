@@ -4,7 +4,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
   EARRING_KINDS, EAR_RANGES, DropSim, HoopSim, diagnoseEarJewellery, diagnoseEarring, earringKey, earringParts, earringMass, failed, hoopPath, hoopPoint, YAW_MAX,
-  resolveSite, seedEarJewellery, solveHoop, channelAngle, toWorld, type BuiltEar, type EarModel, type EarShell, type EarringSpec, type V3,
+  fitEarSite, resolveSite, seedEarJewellery, solveHoop, channelAngle, toWorld, type BuiltEar, type EarModel, type EarShell, type EarringSpec, type V3,
 } from "../src/character-look/jewellery/index.ts";
 
 // A plain head: an ellipsoid, a neck column under it and a shoulder line with a jacket collar standing 1 cm off the neck.
@@ -83,6 +83,20 @@ test("the lobe sites are in the lobe, stacked upward, and on the ear's surface",
   assert.ok(s1.n[0] > 0.5, "a left hole axis points out of the left side");
   const r = resolveSite(ear("R"), "lobe1");
   assert.ok(r.n[0] < -0.5 && Math.abs(r.p[0] + s1.p[0]) < 1e-9);
+});
+
+test("a missing mesh lobe does not fall back to a cheek piercing", () => {
+  const model: EarModel = {
+    ...ear("L"),
+    measureLobe: guess => guess[1] < 0
+      ? { p: [0.092, guess[1], -0.01], n: [1, 0, 0], thick: 0.005 }
+      : null,
+  };
+  const measured = fitEarSite(model, "lobe1");
+  assert.ok(measured);
+  assert.ok(Math.abs(measured.p[0] - 0.0895) < 1e-8);
+  assert.equal(measured.p[2], -0.01);
+  assert.equal(fitEarSite({ ...model, measureLobe: () => null }, "lobe1"), null);
 });
 
 test("a hoop hangs from its hole and stops against the neck, the jaw and the collar", () => {

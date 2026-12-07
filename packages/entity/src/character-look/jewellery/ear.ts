@@ -191,10 +191,12 @@ export interface EarModel {
   snap(p: V3): { p: V3; n: V3; d: number };
   /** the tissue's thickness at p (m): the lobe ~4 mm, the helix's rim ~2 mm */
   thickness(p: V3): number;
+  /** Exact lobe tissue at a proposed hole, or null when the vertex surface cannot hold it. */
+  measureLobe?(guess: V3): { p: V3; n: V3; thick: number } | null;
 }
 export interface Site { readonly name: EarSiteName; readonly side: "L" | "R"; /** hole centre */ readonly p: V3; /** hole axis out of the ear */ readonly n: V3; readonly up: V3; readonly thick: number; readonly frame: Frame }
 
-export function resolveSite(m: EarModel, name: EarSiteName): Site {
+function siteGuess(m: EarModel, name: EarSiteName): V3 {
   const out = m.side === "L" ? 1 : -1;
   const idx = name === "lobe1" ? 0 : name === "lobe2" ? 1 : name === "lobe3" ? 2 : -1;
   let guess: V3;
@@ -203,6 +205,21 @@ export function resolveSite(m: EarModel, name: EarSiteName): Site {
   else if (name === "upper-helix") guess = add(m.top, [out * 0.001, -0.007, 0.0]);
   else if (name === "tragus") guess = m.tragus;
   else guess = lerpV(m.tragus, m.top, 0.5, [out * -0.002, 0, -0.012]);
+  return guess;
+}
+
+/** Fit a real character's hole without falling back to a nearby patch of cheek. */
+export function fitEarSite(m: EarModel, name: EarSiteName): Site | null {
+  if (!m.measureLobe || !name.startsWith("lobe")) return resolveSite(m, name);
+  const hit = m.measureLobe(siteGuess(m, name));
+  if (!hit) return null;
+  const { n, thick } = hit;
+  const p = sub(hit.p, scl(n, thick / 2));
+  return { name, side: m.side, p, n, up: [0, 1, 0], thick, frame: frameOf(p, n, [0, 1, 0]) };
+}
+
+export function resolveSite(m: EarModel, name: EarSiteName): Site {
+  const guess = siteGuess(m, name);
   const s = m.snap(guess);
   const thick = Math.max(0.0012, Math.min(0.006, m.thickness(s.p)));
   let n = s.n;

@@ -198,14 +198,21 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
   // along the forearm: the distal edge `offset` above the crease
   const s0 = spec.offset, sC = s0 + L.along / 2, s1 = s0 + L.along;
   // sleeve over or under: a sleeve whose end is distal of the case's proximal edge covers some of it
-  const covers = wrist.cuffS < s1 && wrist.sleeve;
+  const covers = wrist.cuffS < Math.max(s1, sC + spec.lugWidth / 2) && wrist.sleeve;
   const worn: Worn = !covers ? "skin" : spec.cuff === "over" ? "over-cuff" : "under-cuff";
   const sec = (s: number): WristSection => (worn === "over-cuff" && wrist.sleeve ? wrist.sleeve(s) ?? wrist.skin(s) : wrist.skin(s));
   const apex = sec(sC), wrap=fitWrap(Math.max(apex.a,apex.b),spec.wrap);
   const hidden = worn === "under-cuff" ? Math.max(0, Math.min(1, (s1 - wrist.cuffS) / L.along)) : 0;
   // the case back plane: z = z0 + p (s - sC) over x (along the forearm); the highest skin under the footprint sets z0
-  const top = (s: number, y: number): number => { const e = sec(s); const k = 1 - ((y - e.cx) / e.a) ** 2; return k <= 0 ? e.cz : e.cz + e.b * Math.sqrt(k); };
-  const dz = (top(s1, 0) - top(s0, 0)) / L.along;
+  const top = (s: number, y: number): number => {
+    const height = (e: WristSection) => {
+      const k = 1 - ((y - e.cx) / e.a) ** 2;
+      return k <= 0 ? -Infinity : e.cz + e.b * Math.sqrt(k);
+    };
+    const skin = wrist.skin(s), sleeve = worn === "over-cuff" ? wrist.sleeve?.(s) : null;
+    return Math.max(height(skin), sleeve ? height(sleeve) : -Infinity);
+  };
+  const dz = (top(s1, sec(s1).cx) - top(s0, sec(s0).cx)) / L.along;
   const pitch = Math.atan(dz);
   let z0 = -Infinity;
   for (let i = 0; i <= 8; i++) for (let j = -6; j <= 6; j++) {
@@ -236,26 +243,44 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
   const half = L.lug / 2 - 0.0016;
   let th0 = 0.2;
   { let acc = 0, th = 0; const dth = 0.002; while (acc < half && th < Math.PI) { const dx = e.a * Math.cos(th), dzz = e.b * Math.sin(th); acc += Math.hypot(dx, dzz) * dth; th += dth; } th0 = th; }
+  // Sample both layers across the ribbon's width, including the edge of a cuff.
+  // The band follows a single curve in the pitched case plane; each section
+  // records its offset from that plane so both edges clear the same surface.
+  const halfWidth = spec.lugWidth / 2;
+  const widthSteps = Math.max(1, Math.ceil(spec.lugWidth / 0.002));
+  const across = Array.from({ length: widthSteps + 1 }, (_, i) => (2 * i / widthSteps - 1) * halfWidth);
+  const cuff = (wrist.cuffS - sC) / cp;
+  if (covers && cuff > -halfWidth && cuff < halfWidth) across.push(cuff);
+  const layers = across.flatMap(offset => {
+    const s = sC + offset * cp;
+    const skin = wrist.skin(s);
+    const sleeve = worn === "over-cuff" ? wrist.sleeve?.(s) : null;
+    const zOffset = offset * sp;
+    return sleeve ? [{ section: skin, zOffset }, { section: sleeve, zOffset }] : [{ section: skin, zOffset }];
+  });
+  const support = (section: WristSection, nx: number, nz: number) =>
+    section.cx * nx + section.cz * nz + Math.hypot(section.a * nx, section.b * nz);
   const N = 96, path: V3[] = [];
+  let cmin = Infinity, cmax = -Infinity;
   for (let i = 0; i <= N; i++) {
     const th = th0 + (i / N) * (Math.PI * 2 - 2 * th0);
-    const u = Math.min(i, N - i) / N * (Math.PI * 2 - 2 * th0);   // arc angle from the nearest lug
-    const lift = (lugZ * 0.9 + 0.0006) * Math.exp(-u / 0.35);   // leaves the lug bar and settles onto the skin
-    const p = sectionPoint(e, th, off + lift * (Math.cos(th) > 0 ? 1 : 0.4));
+    const u = Math.min(i, N - i) / N * (Math.PI * 2 - 2 * th0);
+    const lift = (lugZ * 0.9 + 0.0006) * Math.exp(-u / 0.35) * (Math.cos(th) > 0 ? 1 : 0.4);
+    const length = Math.hypot(Math.sin(th) / e.a, Math.cos(th) / e.b);
+    const nx = Math.sin(th) / e.a / length, nz = Math.cos(th) / e.b / length;
+    const core = support(e, nx, nz);
+    let envelope = core;
+    for (const { section, zOffset } of layers) {
+      envelope = Math.max(envelope, support(section, nx, nz) - zOffset * nz);
+    }
+    const p = sectionPoint(e, th, off + lift + envelope - core);
     path.push([p[0], sC, p[2]]);
+    const clearance = p[0] * nx + p[2] * nz - envelope - t / 2;
+    cmin = Math.min(cmin, clearance);
+    cmax = Math.max(cmax, clearance);
   }
   let strapLength = 0;
   for (let i = 1; i < path.length; i++) strapLength += len(sub(path[i]!, path[i - 1]!));
-  let cmin = Infinity, cmax = -Infinity;
-  for (let i = 0; i < path.length; i++) {
-    // clearance of the strap's inner face to the section (the section, not the offset: the true skin of this strap's section)
-    const p = path[i]!, ee = e;
-    const k = ((p[0] - ee.cx) / ee.a) ** 2 + ((p[2] - ee.cz) / ee.b) ** 2;
-    const nearest = (() => { let best = Infinity; for (let j = 0; j < 72; j++) { const q = sectionPoint(ee, (j / 72) * Math.PI * 2, 0); best = Math.min(best, Math.hypot(q[0] - p[0], q[2] - p[2])); } return best; })();
-    const c = (k >= 1 ? nearest : -nearest) - t / 2;
-    cmin = Math.min(cmin, c); cmax = Math.max(cmax, c);
-  }
-  void cmin;
   return {
     spec, worn, frame, gapAtApex, minBackGap: minGap, strapPath: path, strapLength, innerPerimeter: per + 2 * Math.PI * gap, wristPerimeter: ellipsePerimeter(e.a, e.b),
     strapClear: { min: cmin, max: cmax }, caseS: [s0, s1], hidden, section: e, pitch,fits:wrap.fits,

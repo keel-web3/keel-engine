@@ -3,7 +3,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, conformWatch, diagnoseWatch, ellipsePerimeter, failed, fitWatch, seedWatch, watchClockTime, watchParts, wristFromCircumference, wristPerimeter,
+  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, conformWatch, diagnoseWatch, ellipsePerimeter, failed, fitWatch, seedWatch, toWorld, watchClockTime, watchParts, wristFromCircumference, wristPerimeter,
   type WatchSpec,
 } from "../src/character-look/jewellery/index.ts";
 
@@ -80,6 +80,33 @@ test("the clothing stack: bare wrist, a sleeve covering it worn over, or under t
   // a sleeve that ends above the case leaves it bare
   const short = fitWatch(base, herWrist({ thick: 0.002, cuffS: 0.2 }));
   assert.equal(short.worn, "skin");
+});
+
+test("the rendered band clears a tapered wrist and an offset cuff lip across its width", () => {
+  const skin = (s: number) => ({ a: 0.023 + s * 0.13, b: 0.017 + s * 0.09, cx: s * 0.07, cz: -s * 0.11 });
+  const cuffS = 0.031;
+  const sleeve = (s: number) => {
+    if (s < cuffS) return null;
+    const e = skin(s);
+    return { a: e.a + 0.0015, b: e.b + 0.0025, cx: e.cx + 0.001, cz: e.cz - 0.001 };
+  };
+  const wrist = { skin, sleeve, cuffS, cuffThick: 0.0025 };
+  for (const side of ["L", "R"] as const) {
+    const spec = { ...base, side };
+    const fit = fitWatch(spec, wrist);
+    assert.equal(fit.worn, "over-cuff");
+    const leather = watchParts(spec, fit).parts.find(p => p.cls === "leather")!;
+    let min = Infinity;
+    for (let i = 0; i < leather.pos.length; i += 3) {
+      const [x, s, z] = toWorld(fit.frame, [leather.pos[i]!, leather.pos[i + 1]!, leather.pos[i + 2]!]);
+      for (const section of [skin(s), sleeve(s)]) {
+        if (!section) continue;
+        const radial = Math.hypot((x - section.cx) / section.a, (z - section.cz) / section.b);
+        min = Math.min(min, (radial - 1) * Math.min(section.a, section.b));
+      }
+    }
+    assert.ok(min >= -0.0002, `${side}: ${min * 1000} mm`);
+  }
 });
 
 test("diagnose names the failures: a case too big for the wrist, a strap too loose, a lug too wide", () => {
