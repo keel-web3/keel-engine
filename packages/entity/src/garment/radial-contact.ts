@@ -58,22 +58,26 @@ export function buildRadialRibbonContact(
     throw new RangeError("Invalid radial ribbon contact");
   }
   const angleScale = sectors/(2*Math.PI);
-  return (x:number,y:number,z:number):number => {
+  const section = (x:number,y:number,z:number, heightOnly: boolean):number => {
     const a = Math.atan2(x,z-axisZ)*angleScale;
     const sector = Math.floor(a), t = a-sector;
     const i = ((sector+sectors)%sectors)*rows*2, j = (i+rows*2)%profile.length;
     const radial = Math.hypot(x,z-axisZ);
     let r = profile[i]!+(profile[j]!-profile[i]!)*t;
     let h = profile[i+1]!+(profile[j+1]!-profile[i+1]!)*t;
-    let distance = Infinity;
+    let distance = Infinity, height = -Infinity;
     for(let k=2;k<rows*2;k+=2) {
       const rr = profile[i+k]!+(profile[j+k]!-profile[i+k]!)*t;
       const hh = profile[i+k+1]!+(profile[j+k+1]!-profile[i+k+1]!)*t;
       const dr=rr-r, dh=hh-h, d=dr*dr+dh*dh;
       const u=d>0?Math.max(0,Math.min(1,((radial-r)*dr+(y-h)*dh)/d)):0;
       distance=Math.min(distance,(radial-r-u*dr)**2+(y-h-u*dh)**2);
+      if(radial>=Math.min(r,rr) && radial<=Math.max(r,rr)) {
+        height=Math.max(height,Math.abs(dr)>1e-8?h+(radial-r)*dh/dr:Math.max(h,hh));
+      }
       r=rr;h=hh;
     }
+    if(heightOnly)return height+thicknessM/2;
     const ribbon = Math.sqrt(distance)-thicknessM/2;
     if (coveredDepthM <= 0) return ribbon;
     // Let an over-layer rest across a snug folded edge instead of
@@ -82,4 +86,7 @@ export function buildRadialRibbonContact(
     const covered = Math.max(radial-r,y-h,h-coveredDepthM-y);
     return Math.min(ribbon,covered);
   };
+  return Object.assign((x:number,y:number,z:number)=>section(x,y,z,false),{
+    heightAt: (x:number,z:number)=>section(x,0,z,true),
+  });
 }

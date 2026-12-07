@@ -17,6 +17,8 @@ test("a clothing ribbon catches on its profile without filling the open collar",
   expect(distance(0,.01,-.05)).toBeCloseTo(-.001,6);
   expect(distance(0,.01,0)).toBeGreaterThan(.045);
   expect(distance(0,.025,.05)).toBeGreaterThan(.013);
+  expect(distance.heightAt(0,-.0515)).toBeCloseTo(.006,6);
+  expect(distance.heightAt(0,-.045)).toBe(-Infinity);
   const over = buildRadialRibbonContact(profile,16,2,0,.002,.006);
   expect(over(0,.007,-.047)).toBeLessThan(0);
   expect(over(0,.015,-.047)).toBeGreaterThan(.004);

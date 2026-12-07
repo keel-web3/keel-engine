@@ -803,20 +803,28 @@ export function contactStrip(curve: readonly V3[], shell: ChainShell, width: num
   for (let i = 0; i < n; i++) {
     const p = pts[i]!, t = nrm(sub(pts[(i + 1) % n]!, pts[(i - 1 + n) % n]!));
     const d0 = shell.d(p[0], p[1], p[2]);
-    const on = Math.max(0, 1 - d0 / reach);
+    const on = d0 < -reach ? 0 : Math.max(0, Math.min(1, 1 - d0 / reach));
     for (const c of C) {
       let q = p;
       const nn = grad(q), side = nrm(crs(nn, t));
       q = addv(q, scl(side, c * width / 2));
-      for (let it = 0; it < 4; it++) { const d = shell.d(q[0], q[1], q[2]), g = grad(q); q = sub(q, scl(g, d - lift)); }
+      const before = q;
+      let visible = on;
+      for (let it = 0; it < 4 && visible > 0; it++) {
+        const d = shell.d(q[0],q[1],q[2])-lift;
+        if (!Number.isFinite(d) || Math.abs(d)>reach) { visible=0; break; }
+        q = sub(q,scl(grad(q),d));
+      }
+      if (Math.hypot(...sub(q,before)) > reach*1.5) visible=0;
+      if (!visible) q=before;
       const g = grad(q);
-      out.pos.push(...q); out.nor.push(...g); out.a.push(on * (1 - c * c) ** 1.5);
+      out.pos.push(...q); out.nor.push(...g); out.a.push(visible * (1 - c * c) ** 1.5);
     }
   }
   const k = C.length;
   for (let i = 0; i < n; i++) for (let j = 0; j < k - 1; j++) {
     const a = i * k + j, b = i * k + j + 1, c = ((i + 1) % n) * k + j, d = ((i + 1) % n) * k + j + 1;
-    out.ix.push(a, c, b, b, c, d);
+    if (out.a[a]! || out.a[b]! || out.a[c]! || out.a[d]!) out.ix.push(a, c, b, b, c, d);
   }
   return out;
 }
