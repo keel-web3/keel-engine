@@ -142,3 +142,12 @@ test("drawn link samples clear the shell between solved chain nodes", () => {
   assert.deepEqual([point[0],point[2]],[.02,.04]);
   assert.ok(Math.abs(point[1]-.001)<1e-6);
 });
+
+test("physical sizing keeps the same authored length across wearer chart fits", () => {
+  const spec = { ...HER_NECKLACE, sizing: "physical" as const };
+  const small = new ChainSim(spec, shell, { ...NECK, fit: .83 }, { friction });
+  const large = new ChainSim(spec, shell, { ...NECK, fit: 1.18 }, { friction });
+  assert.equal(small.worn, spec.length);
+  assert.equal(large.worn, spec.length);
+  assert.notEqual(necklaceKey(spec), necklaceKey(HER_NECKLACE));
+});

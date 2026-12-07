@@ -69,6 +69,9 @@ export interface PendantSpec {
 export interface NecklaceSpec {
   /** the loop's full length (m); its name is lengthName(length) */
   readonly length: number;
+  /** Physical sizing keeps this item's length across wearers. The default
+   * fits a named jewelry-chart length to the generated body. */
+  readonly sizing?: "physical";
   readonly chain: ChainType;
   /** overall chain width (m) */
   readonly gauge: number;
@@ -144,7 +147,7 @@ function pendantOf(kind: PendantKind, size: number, gpc = PENDANT_SIZE[kind][2])
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(7) : x));
 /** The necklace's stage key: what the chain sim and its geometry read (a metal colour is material only). */
 export function necklaceKey(s: NecklaceSpec | null): string {
-  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass, ...(s.line ? [s.line] : [])] : null)).toString(16).padStart(8, "0");
+  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass, ...(s.line ? [s.line] : []), ...(s.sizing ? [s.sizing] : [])] : null)).toString(16).padStart(8, "0");
 }
 
 // ---------------------------------------------------------------- the chain sim
@@ -231,8 +234,9 @@ export class ChainSim {
   // (fields declared, not constructor parameter properties: node's strip-types mode runs this file as is)
   constructor(spec: NecklaceSpec, shell: ChainShell, neck: NeckLandmarks, opts: ChainSimOptions) {
     this.spec = spec; this.shell = shell; this.neck = neck; this.opts = opts;
-    // (never tighter than the neck's base plus a little ease: a choker on a slim neck still closes round it)
-    this.worn = Math.max(spec.length * (neck.fit ?? 1), 2 * Math.PI * neck.halfWidth * 1.08);
+    if (!(spec.length > 0) || !Number.isFinite(spec.length)) throw new RangeError("Invalid necklace length");
+    const chartFit = Math.max(spec.length * (neck.fit ?? 1), 2 * Math.PI * neck.halfWidth * 1.08);
+    this.worn = spec.sizing === "physical" ? spec.length : chartFit;
     this.n = Math.max(32, opts.nodes ?? Math.round(this.worn / 0.007));
     this.rest = this.worn / this.n;
     this.radius = spec.gauge / 2;
