@@ -726,9 +726,12 @@ export function pendantFrame(sim: ChainSim): { centre: V3; face: V3; up: V3 } | 
   if (!p) return null;
   const sh = sim.shell, c = p.centre, h = 2e-4;
   const g = nrm([sh.d(c[0] + h, c[1], c[2]) - sh.d(c[0] - h, c[1], c[2]), sh.d(c[0], c[1] + h, c[2]) - sh.d(c[0], c[1] - h, c[2]), sh.d(c[0], c[1], c[2] + h) - sh.d(c[0], c[1], c[2] - h)]);
-  const up = scl(p.down, -1);
-  const face = nrm(sub(g, scl(up, dot(g, up))));
-  return { centre: c, face, up };
+  // The bail hangs mostly under gravity. A steep collar lip can turn the
+  // collision normal sideways, so take only a part of its tilt into the face.
+  const up = nrm([-p.down[0] * .3, .76 - p.down[1] * .24, -p.down[2] * .3]);
+  const toward: V3 = [g[0] * .35, g[1] * .26, .78 + g[2] * .22];
+  const face = nrm(sub(toward, scl(up, dot(toward, up))));
+  return { centre: sub(p.bail, scl(up, sim.bail)), face, up };
 }
 
 /** Field paths for the catalogue (accessories.necklace.*). */
