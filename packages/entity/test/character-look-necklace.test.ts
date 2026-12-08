@@ -151,3 +151,22 @@ test("physical sizing keeps the same authored length across wearer chart fits", 
   assert.equal(large.worn, spec.length);
   assert.notEqual(necklaceKey(spec), necklaceKey(HER_NECKLACE));
 });
+
+test("nape retention supports the back of a normal drape and allows an authored relaxed loop", () => {
+  const necklace: NecklaceSpec = { ...HER_NECKLACE, length: .51, pendant: { kind: "none", size: 0, mass: 0 } };
+  const napeRetention = { dropM: .006, blendDropM: .030, halfArc: .18 };
+  const supported = new ChainSim(necklace, shell, NECK, { nodes: 64, friction, napeRetention });
+  supported.settle();
+  const rear = supported.at(32), front = supported.at(0);
+  assert.ok(rear[1] >= NECK.c7[1] - .0065, String(rear[1]));
+  assert.ok(rear[1] > front[1] + .025, String(front[1]));
+  assert.ok(supported.stretch() < .01);
+  assert.ok(supported.clearance().min > -.001);
+  const relaxed = { ...necklace, drape: "relaxed" as const };
+  const ordinarySolve = new ChainSim(relaxed, shell, NECK, { nodes: 64, friction });
+  const explicitRelaxed = new ChainSim(relaxed, shell, NECK, { nodes: 64, friction, napeRetention });
+  ordinarySolve.settle();
+  explicitRelaxed.settle();
+  assert.deepEqual(explicitRelaxed.snapshot(), ordinarySolve.snapshot());
+  assert.notEqual(necklaceKey(necklace), necklaceKey(relaxed));
+});

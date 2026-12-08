@@ -72,6 +72,9 @@ export interface NecklaceSpec {
   /** Physical sizing keeps this item's length across wearers. The default
    * fits a named jewelry-chart length to the generated body. */
   readonly sizing?: "physical";
+  /** Allow the worn loop to settle lower at the nape in hosts that
+   * normally supply a retaining neckline or clasp. */
+  readonly drape?: "relaxed";
   readonly chain: ChainType;
   /** overall chain width (m) */
   readonly gauge: number;
@@ -147,7 +150,7 @@ function pendantOf(kind: PendantKind, size: number, gpc = PENDANT_SIZE[kind][2])
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(7) : x));
 /** The necklace's stage key: what the chain sim and its geometry read (a metal colour is material only). */
 export function necklaceKey(s: NecklaceSpec | null): string {
-  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass, ...(s.line ? [s.line] : []), ...(s.sizing ? [s.sizing] : [])] : null)).toString(16).padStart(8, "0");
+  return fnv1a32(canon(s ? [s.length, s.chain, s.gauge, s.pendant.kind, s.pendant.size, s.pendant.mass, ...(s.line ? [s.line] : []), ...(s.sizing ? [s.sizing] : []), ...(s.drape ? [s.drape] : [])] : null)).toString(16).padStart(8, "0");
 }
 
 // ---------------------------------------------------------------- the chain sim
@@ -189,6 +192,10 @@ export interface ChainSimOptions {
   readonly iterations?: number;
   /** Nape contact for a loop retained by a tucked collar. Metres in shell space. */
   readonly napeSupport?: { readonly point: V3; readonly reach: number };
+  /** One-sided nape retention, measured down from C7 along gravity.
+   * A loop can slide sideways against the shell. The limit fades into
+   * the unrestrained side runs over this fraction of the loop per side. */
+  readonly napeRetention?: { readonly dropM: number; readonly blendDropM: number; readonly halfArc: number };
   readonly guides?: readonly { readonly phase: number; readonly point: V3; readonly reach: number }[];
   readonly line?: FlexibleLineRecipe;
   /** Dressing height above a folded garment edge, sampled in shell space.
@@ -222,6 +229,7 @@ export class ChainSim {
   private readonly tensionImpulse: Float64Array;
   private readonly bendChord: number;
   private readonly guides: readonly { readonly index: number; readonly point: V3; readonly reach: number }[];
+  private readonly napeLimit: { up: V3; nodes: readonly { index: number; floor: number }[] } | undefined;
   private inverseStepSquared = 240 ** 2;
   /** frozen rest (after freeze()): positions, up to CONTACTS contacts per node (kind 1 plane: point + normal; 2 sphere:
    *  centre + radius), tether reach, friction */
@@ -272,6 +280,23 @@ export class ChainSim {
           || !Number.isFinite(guide.reach) || guide.reach < 0) throw new RangeError("Invalid necklace contact guide");
       return { index: Math.round(this.n * guide.phase) % this.n, point: guide.point, reach: guide.reach };
     });
+    const retention = opts.napeRetention;
+    const gravityLength = Math.hypot(...this.gravity);
+    if (retention && (!Number.isFinite(retention.dropM) || retention.dropM < 0
+      || !Number.isFinite(retention.blendDropM) || retention.blendDropM < 0
+      || !Number.isFinite(retention.halfArc) || retention.halfArc <= 0 || retention.halfArc >= .25)) {
+      throw new RangeError("Invalid necklace nape retention");
+    }
+    if (retention && gravityLength > 1e-9 && spec.drape !== "relaxed") {
+      const up = scl(this.gravity, -1 / gravityLength);
+      const base = dot(up, neck.c7) - retention.dropM;
+      const nodes = [];
+      for (let i = 0; i < this.n; i++) {
+        const u = Math.abs(i / this.n - .5) / retention.halfArc;
+        if (u < 1) nodes.push({ index: i * 3, floor: base - retention.blendDropM * u * u });
+      }
+      this.napeLimit = { up, nodes };
+    }
     this.putOn();
   }
 
@@ -299,6 +324,7 @@ export class ChainSim {
       this.set(i, [x, support === undefined ? y : Math.max(y,support+this.radius), z]);
     }
     if (this.hasPendant) { const p = this.at(0); this.set(this.n, [p[0], p[1] - this.bail, p[2] + 0.002]); }
+    this.retainNape();
     // (pushed out of the shell where the ring started inside it, then at rest: a push left in prev would be a velocity of
     // centimetres per substep and throw the chain off her)
     for (let k = 0; k < this.count; k++) this.collide(k, true);
@@ -410,6 +436,19 @@ export class ChainSim {
     this.pos[i] = F.rest[i]! + dx * c; this.pos[i + 1] = F.rest[i + 1]! + dy * c; this.pos[i + 2] = F.rest[i + 2]! + dz * c;
   }
 
+  private retainNape(): void {
+    const limit = this.napeLimit;
+    if (!limit) return;
+    const [x, y, z] = limit.up;
+    for (const { index, floor } of limit.nodes) {
+      const lift = floor - (this.pos[index]! * x + this.pos[index + 1]! * y + this.pos[index + 2]! * z);
+      if (lift <= 0) continue;
+      this.pos[index] += x * lift;
+      this.pos[index + 1] += y * lift;
+      this.pos[index + 2] += z * lift;
+    }
+  }
+
   private supportGuides(): void {
     for(const { index, point, reach } of this.guides) {
       const i = index*3, [x,y,z] = point;
@@ -440,6 +479,7 @@ export class ChainSim {
       if (this.hasPendant) this.link(0, this.n, this.bail);
       this.limitBend();
       if (this.frozen) for (let k = 0; k < m; k++) this.tether(k);
+      this.retainNape();
       // (friction once, mid-solve; the passes after it give the links the last word)
       for (let k = 0; k < m; k++) this.collide(k, !friction || it !== iterations >> 1);
       this.supportGuides();
