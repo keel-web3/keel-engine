@@ -1,6 +1,6 @@
-import type { AttachmentPoint } from "./attachment-audit.ts";
+import type { AttachmentAxes, AttachmentPoint } from "./attachment-audit.ts";
 
-type Axes = readonly [AttachmentPoint, AttachmentPoint, AttachmentPoint];
+type Axes = AttachmentAxes;
 type Limit = readonly [min: number, max: number];
 interface Channel {
   readonly axis: AttachmentPoint;
@@ -73,7 +73,7 @@ function orient([a, b, c]: Axes, [x, y, z]: AttachmentPoint): AttachmentPoint {
 /** Prepare parent-local drives once. Evaluate from the current solved parent and a child bind offset. */
 export function compileSocketMotion(recipe: SocketMotionRecipe) {
   const slide = channel(recipe.slide), rotation = channel(recipe.rotate);
-  return (parent: SocketMotionFrame, bindOffset: AttachmentPoint, drive: SocketMotionDrive = {}) => {
+  return (parent: SocketMotionFrame, bindOffset: AttachmentPoint, drive: SocketMotionDrive = {}, bindAxes: Axes = IDENTITY) => {
     const requested = {
       slideM: requestedValue(drive.slideM, slide, drive.signals),
       rotationRad: requestedValue(drive.rotationRad, rotation, drive.signals),
@@ -82,7 +82,67 @@ export function compileSocketMotion(recipe: SocketMotionRecipe) {
     const sine = Math.sin(rotationRad), cosine = Math.cos(rotationRad);
     const local = (q: AttachmentPoint) => rotation && rotationRad ? rotate(q, rotation.axis, sine, cosine) : q;
     const moved = slide && slideM ? offset(local(bindOffset), slide.axis, slideM) : local(bindOffset);
-    const axes = IDENTITY.map(axis => orient(parent.axes, local(axis))) as unknown as Axes;
+    const axes = bindAxes.map(axis => orient(parent.axes, local(axis))) as unknown as Axes;
     return { p: offset(parent.p, orient(parent.axes, moved)), axes, requested, applied: { slideM, rotationRad } };
+  };
+}
+
+/** A generated part's socket, in its parent's bind space. */
+export interface SocketRigPart {
+  readonly id: string;
+  /** Omit for a direct child of the solved root supplied by the host. */
+  readonly parent?: string;
+  readonly bind: SocketMotionFrame;
+  readonly motion?: SocketMotionRecipe;
+}
+
+const finitePoint = (p: AttachmentPoint) => p.length === 3 && p.every(Number.isFinite);
+
+function validBind(bind: SocketMotionFrame): boolean {
+  if (!finitePoint(bind.p) || bind.axes.length !== 3 || !bind.axes.every(finitePoint)) return false;
+  const [x,y,z] = bind.axes;
+  const dot = (a: AttachmentPoint,b: AttachmentPoint) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  const cross: AttachmentPoint = [x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+  return bind.axes.every(axis=>Math.abs(dot(axis,axis)-1)<1e-4)
+    && [dot(x,y),dot(x,z),dot(y,z)].every(value=>Math.abs(value)<1e-4)
+    && dot(cross,z)>.9999;
+}
+
+/** Compile a part hierarchy once, then resolve each world frame from the live
+ * parent on every pose. Meshes consume the resulting frame by part id. */
+export function compileSocketRig(parts: readonly SocketRigPart[]) {
+  if (!parts.length) throw new RangeError("A socket rig requires at least one part");
+  const byId = new Map<string,SocketRigPart>();
+  for (const part of parts) {
+    if (!part.id.trim() || byId.has(part.id) || !validBind(part.bind)) {
+      throw new RangeError(`Invalid or duplicate socket rig part: ${part.id}`);
+    }
+    byId.set(part.id,part);
+  }
+  const active = new Set<string>(), done = new Set<string>();
+  const ordered: {
+    id:string; parent?:string; bind:SocketMotionFrame; apply:ReturnType<typeof compileSocketMotion>;
+  }[] = [];
+  function visit(id: string) {
+    if (done.has(id)) return;
+    if (active.has(id)) throw new RangeError(`Cyclic socket rig parent: ${id}`);
+    const part = byId.get(id);
+    if (!part) throw new RangeError(`Missing socket rig parent: ${id}`);
+    active.add(id);
+    if (part.parent !== undefined) visit(part.parent);
+    active.delete(id);
+    done.add(id);
+    ordered.push({id,parent:part.parent,bind:{
+      p:[...part.bind.p],axes:part.bind.axes.map(axis=>[...axis]) as unknown as Axes,
+    },apply:compileSocketMotion(part.motion ?? {})});
+  }
+  for (const part of parts) visit(part.id);
+  return (root:SocketMotionFrame,drives?:Readonly<Record<string,SocketMotionDrive>>) => {
+    const frames = new Map<string,ReturnType<ReturnType<typeof compileSocketMotion>>>();
+    for (const {id,parent,bind,apply} of ordered) {
+      const drive = drives && Object.hasOwn(drives,id) ? drives[id] : undefined;
+      frames.set(id,apply(parent === undefined ? root : frames.get(parent)!,bind.p,drive,bind.axes));
+    }
+    return frames;
   };
 }

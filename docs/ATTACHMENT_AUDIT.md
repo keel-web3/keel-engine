@@ -264,3 +264,17 @@ and skewed columns are invalid. At each tick the audit reports distance
 in metres and residual orientation in degrees. The inspector draws the
 expected forward direction as a dashed ray and the rendered direction as
 a solid ray. The angle check includes roll even if both forward rays overlap.
+
+### Nested recipe joints
+
+Import `compileSocketRig` from `@keel-engine/entity/socket-motion` for a
+part hierarchy. Each part supplies its id and parent-local bind frame,
+with optional independently stopped translation and rotation channels.
+The parent id is optional for a part directly attached to the solved
+root. The compiler orders parents before children and rejects missing
+parents, cycles, and invalid bind bases. Feed the actual actor or mount
+frame to the compiled rig and put each named part's evaluated transform
+on its mesh. A dependent display, thumb control, or contact point then
+inherits its parent's motion. A single part can still use
+`compileSocketMotion`. Use attachment auditing on independent rendered
+samples after posing.
