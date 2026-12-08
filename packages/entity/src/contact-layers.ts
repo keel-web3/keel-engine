@@ -386,6 +386,26 @@ function rayTriangle(ox: number, oy: number, oz: number, dx: number, dy: number,
   return (e2x * qx + e2y * qy + e2z * qz) * inv;
 }
 
+/** Closest facing shell on either side of a point along a unit normal.
+ * Returns an outward hit when available, or the closest inward hit. */
+export function facingShellOffset(shell: ShellBound, point: V3, direction: V3, search: number): number | undefined {
+  if (!(search > 0 && search <= shell.reach)) throw new RangeError("Shell query exceeds its indexed reach");
+  const [x, y, z] = point.map((p, a) => Math.floor((p - shell.origin[a]!) / shell.cell));
+  if (x! < 0 || y! < 0 || z! < 0 || x! >= shell.dims[0] || y! >= shell.dims[1] || z! >= shell.dims[2]) return;
+  const candidates = shell.cells.get(x! + shell.dims[0] * (y! + shell.dims[1] * z!));
+  if (!candidates) return;
+  const [dx, dy, dz] = direction;
+  let outside = Infinity, inside = -Infinity;
+  for (const t of candidates) {
+    const n = t * 3;
+    if (shell.normals[n]! * dx + shell.normals[n + 1]! * dy + shell.normals[n + 2]! * dz < .1) continue;
+    const h = rayTriangle(...point, dx, dy, dz, shell.triangles, t * 9);
+    if (h >= 0 && h <= search) outside = Math.min(outside, h);
+    if (h < 0 && h >= -search) inside = Math.max(inside, h);
+  }
+  return outside < Infinity ? outside : inside > -Infinity ? inside : undefined;
+}
+
 /** Closest point on triangle abc to p (Ericson). Writes into out. */
 /** Closest point on triangle o into out; returns the feature: -1 face, 0-2 edge AB / BC / CA, 3-5 corner A / B / C. */
 function closestOnTriangle(px: number, py: number, pz: number, t: Float32Array, o: number, out: number[]): number {
