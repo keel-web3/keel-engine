@@ -21,6 +21,17 @@ export interface CoverageAuditInput {
 
 const STENCIL = [[1 / 3, 1 / 3, 1 / 3], [.72, .14, .14], [.14, .72, .14], [.14, .14, .72]] as const;
 
+/** Keep a fabric vertex outside its paired body sample, preserving tangential drape. */
+export function fitGarmentNormalClearance(
+  body: readonly [number, number, number], offset: readonly [number, number, number],
+  normal: readonly [number, number, number], clearance: number,
+): Point {
+  const [nx, ny, nz] = normal;
+  const [dx, dy, dz] = offset;
+  const lift = Math.max(0, clearance - (dx * nx + dy * ny + dz * nz));
+  return [body[0] + dx + nx * lift, body[1] + dy + ny * lift, body[2] + dz + nz * lift];
+}
+
 /** Check declared solid cloth against its rendered carrier. No colors, light,
  * camera, or skin palette enter the measurement. Supply a new posed mesh for
  * each animation sample and the mesh with its intentional openings cut out. */
