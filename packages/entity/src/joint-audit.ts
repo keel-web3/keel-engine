@@ -73,3 +73,88 @@ export function auditJointLimits(declarations: readonly JointLimitDeclaration[],
   const errors = samples.filter(sample => sample.status !== "ok");
   return { ok: errors.length === 0, errors, samples };
 }
+
+export interface JointSurfaceLimits {
+  /** Maximum dihedral angle that the pose may add to a bind-surface edge. */
+  readonly addedBendDeg: number;
+  /** Posed edge length divided by bind length. */
+  readonly minLengthRatio: number;
+  readonly maxLengthRatio: number;
+}
+
+interface SurfaceEdge {
+  readonly vertices: [number, number];
+  readonly faces: { bind: AttachmentPoint; posed: AttachmentPoint | null }[];
+}
+
+/** Inspect indexed bind and posed meshes in the same units. A caller selects
+ * the joint region in bind space, so the sample follows the mesh in motion.
+ * Material normals, lighting, and existing authored creases do not affect verdicts. */
+export function auditJointSurface(input: {
+  readonly bind: ArrayLike<number>;
+  readonly posed: ArrayLike<number>;
+  readonly indices: ArrayLike<number>;
+  readonly center: AttachmentPoint;
+  readonly radius: number;
+  readonly limits: JointSurfaceLimits;
+}) {
+  const { bind, posed, indices, center, radius, limits } = input;
+  if (bind.length !== posed.length || bind.length % 3 || indices.length % 3
+    || ![...center, radius, limits.addedBendDeg, limits.minLengthRatio, limits.maxLengthRatio].every(Number.isFinite)
+    || radius <= 0 || limits.addedBendDeg < 0 || limits.addedBendDeg > 180
+    || limits.minLengthRatio <= 0 || limits.minLengthRatio > 1 || limits.maxLengthRatio < 1) {
+    throw new RangeError("Invalid joint surface declaration");
+  }
+  const vertex = (buffer: ArrayLike<number>, i: number): AttachmentPoint =>
+    [buffer[3 * i]!, buffer[3 * i + 1]!, buffer[3 * i + 2]!];
+  const normal = (a: AttachmentPoint, b: AttachmentPoint, c: AttachmentPoint) => {
+    const n = cross(sub(b, a), sub(c, a));
+    return norm(n) > 1e-12 ? n : null;
+  };
+  const edges = new Map<string, SurfaceEdge>();
+  let degenerateFaces = 0;
+  for (let t = 0; t < indices.length; t += 3) {
+    const ids = [indices[t]!, indices[t + 1]!, indices[t + 2]!] as const;
+    if (ids.some(i => !Number.isInteger(i) || i < 0 || i >= bind.length / 3)) {
+      throw new RangeError("Invalid joint surface index");
+    }
+    const [a, b, c] = ids.map(i => vertex(bind, i)) as [AttachmentPoint, AttachmentPoint, AttachmentPoint];
+    if ([a, b, c].some(p => norm(sub(p, center)) > radius)) continue;
+    const bindNormal = normal(a, b, c);
+    if (!bindNormal) continue;
+    const [p, q, r] = ids.map(i => vertex(posed, i)) as [AttachmentPoint, AttachmentPoint, AttachmentPoint];
+    if (![...p, ...q, ...r].every(Number.isFinite)) throw new RangeError("Non-finite posed joint surface");
+    const posedNormal = normal(p, q, r);
+    if (!posedNormal) degenerateFaces++;
+    for (const [a, b] of [[ids[0], ids[1]], [ids[1], ids[2]], [ids[2], ids[0]]] as const) {
+      const i = Math.min(a, b), j = Math.max(a, b);
+      const key = i + ":" + j;
+      let edge = edges.get(key);
+      if (!edge) edges.set(key, edge = { vertices: [i, j], faces: [] });
+      edge.faces.push({ bind: bindNormal, posed: posedNormal });
+    }
+  }
+  let sampledEdges = 0, bentEdges = 0, stretchedEdges = 0, compressedEdges = 0;
+  let worstBend: { edge: [number, number]; bindDeg: number; posedDeg: number; addedDeg: number } | null = null;
+  let minLengthRatio: number | null = null, maxLengthRatio: number | null = null;
+  for (const { vertices, faces } of edges.values()) {
+    if (faces.length !== 2) continue;
+    sampledEdges++;
+    const [a, b] = vertices;
+    const ratio = norm(sub(vertex(posed, a), vertex(posed, b))) / norm(sub(vertex(bind, a), vertex(bind, b)));
+    minLengthRatio = Math.min(minLengthRatio ?? ratio, ratio);
+    maxLengthRatio = Math.max(maxLengthRatio ?? ratio, ratio);
+    if (ratio < limits.minLengthRatio - 1e-6) compressedEdges++;
+    if (ratio > limits.maxLengthRatio + 1e-6) stretchedEdges++;
+    const [left, right] = faces;
+    if (!left!.posed || !right!.posed) continue;
+    const bindDeg = angle(left!.bind, right!.bind), posedDeg = angle(left!.posed, right!.posed);
+    const addedDeg = Math.max(0, posedDeg - bindDeg);
+    if (addedDeg > limits.addedBendDeg + 1e-6) bentEdges++;
+    if (!worstBend || addedDeg > worstBend.addedDeg) worstBend = { edge: vertices, bindDeg, posedDeg, addedDeg };
+  }
+  const status = degenerateFaces || bentEdges || compressedEdges || stretchedEdges ? "outside-limit"
+    : sampledEdges ? "ok" : "insufficient-surface";
+  return { status, sampledEdges, degenerateFaces, bentEdges, stretchedEdges, compressedEdges,
+    minLengthRatio, maxLengthRatio, worstBend, limits } as const;
+}

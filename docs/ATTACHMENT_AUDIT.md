@@ -278,3 +278,21 @@ on its mesh. A dependent display, thumb control, or contact point then
 inherits its parent's motion. A single part can still use
 `compileSocketMotion`. Use attachment auditing on independent rendered
 samples after posing.
+
+## Compare joint surfaces between bind and pose
+
+Use `auditJointSurface` from `@keel-engine/entity/joint-audit` when joint
+positions pass but the posed mesh shows a fold, flattening, or stretch. Give
+it matching indexed bind and posed positions in the same units, a bind-local
+center and radius, and the part's declared limits. The report compares
+dihedral angles across adjacent triangles and the ratio of posed edge length
+to bind edge length. A pre-existing crease stays part of the bind reference.
+The worst new bend includes the two vertex indices so a capture tool can
+mark that exact edge.
+
+Choose the radius around the deforming part and use representative poses
+approved for that material and body range. Record the ratios and added bends
+in unloaded, normal-use, and high-flex poses. Set the limits from acceptable
+poses and confirm the same limits flag a known collapse or fold. Cloth,
+skin, and rigid parts can use different tolerances. A projected overlap
+between separate meshes still needs a seam or layer audit.
