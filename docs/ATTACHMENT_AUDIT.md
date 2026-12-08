@@ -248,3 +248,19 @@ lift the chain off the rendered shoulder. Compare front, side, and rear
 views of the same fit with and without the accessory. A full wrap and clear
 simulation nodes can still have floating segments or drawn links that
 intersect between sample points.
+
+### Attach orientation as well as position
+
+For rigid gear, add `rotationToleranceDeg` to the connection and record
+the child and parent bases at every sampled tick. Read the child basis
+from the drawn boot, handle or prop. Read its parent basis from the
+independently resolved foot, joint or anchor frame. Sampling position
+alone can miss a rigid item which stops following a turn.
+
+For an intentionally angled fit, supply `rotationOffset` as three
+parent-local basis columns. Use the same right-handed local axes on both
+anchors. Nonuniform scale in a basis is separated from rotation. Reflected
+and skewed columns are invalid. At each tick the audit reports distance
+in metres and residual orientation in degrees. The inspector draws the
+expected forward direction as a dashed ray and the rendered direction as
+a solid ray. The angle check includes roll even if both forward rays overlap.

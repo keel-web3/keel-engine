@@ -103,3 +103,31 @@ test("rejects empty or malformed declarations and invalid timelines", () => {
     tick: 0, anchors: { [boot.child]: malformed, [boot.parent]: parent },
   }]).errors[0]?.code, "bad-anchor");
 });
+
+test("a shoe with a correct ankle seat still fails if it does not follow ankle rotation", () => {
+  const declaration = {...boot,rotationToleranceDeg:.5};
+  const axes = [[1,0,0],[0,1,0],[0,0,1]] as const;
+  const turned = [[0,0,-1],[0,1,0],[1,0,0]] as const;
+  const take = [
+    {tick:0,anchors:{[boot.child]:{p:parent.p,axes},[boot.parent]:{p:parent.p,axes}}},
+    {tick:1,anchors:{[boot.child]:{p:parent.p,axes},[boot.parent]:{p:parent.p,axes:turned}}},
+    {tick:2,anchors:{[boot.child]:{p:[.02,0,0] as const,axes},[boot.parent]:{p:parent.p,axes:turned}}},
+  ];
+  const report = auditAttachments([declaration],take);
+  equal(report.errors[0]?.code,"attachment-rotation");
+  equal(report.errors[0]?.worst?.rotationDeg,90);
+  equal(report.errors[1]?.code,"attachment-gap");
+  equal(report.attachments[0]?.failed,2);
+  equal(report.attachments[0]?.maxRotationDeg,90);
+});
+
+test("rotation audit respects a deliberate bind rotation and rejects reflected axes", () => {
+  const axes = [[2,0,0],[0,2,0],[0,0,2]] as const;
+  const offset = [[0,0,-1],[0,1,0],[1,0,0]] as const;
+  const reflected = [[0,0,1],[0,1,0],[1,0,0]] as const;
+  const declaration = {...boot,rotationToleranceDeg:.1,rotationOffset:offset};
+  const matching = {tick:0,anchors:{[boot.child]:{p:parent.p,axes:offset},[boot.parent]:{p:parent.p,axes}}};
+  const mirrored = {tick:1,anchors:{...matching.anchors,[boot.child]:{p:parent.p,axes:reflected}}};
+  equal(auditAttachments([declaration],[matching]).ok,true);
+  equal(auditAttachments([declaration],[matching,mirrored]).errors[0]?.code,"bad-anchor");
+});

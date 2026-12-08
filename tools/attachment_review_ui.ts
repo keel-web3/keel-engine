@@ -51,8 +51,16 @@ function render() {
     for (const result of results) {
       if (inspect.hiddenConnections.includes(result.id)) continue;
       const pass = result.gapM <= result.toleranceM, color = pass ? "#6fddb2" : "#ff636d";
+      const angularFailure = result.rotationDeg > result.rotationToleranceDeg;
       const expected = draw(result.expected), actual = draw(result.actual);
       line(expected, actual, color, 3); point(expected, color, 5, true); point(actual, color, 4, false);
+      if (finite(result.actualForward) && finite(result.expectedForward)) {
+        const ray = (origin, axis) => origin.map((v,i) => v + .085 * axis[i]);
+        ctx.setLineDash([5,4]);
+        line(expected,draw(ray(result.expected,result.expectedForward)),"#78bfed",2);
+        ctx.setLineDash([]);
+        line(actual,draw(ray(result.actual,result.actualForward)),angularFailure ? "#ff636d" : "#6fddb2",2);
+      }
     }
     ctx.font = "13px system-ui";
     for (const [name, label] of Object.entries(inspect.diagramLabels ?? {})) {
@@ -63,8 +71,9 @@ function render() {
   }
   output.textContent = "Tick " + frame.tick + (frame.seconds === undefined ? "" : " · " + frame.seconds.toFixed(3) + " s") + (frame.label ? " · " + frame.label : "");
   const lines = [
-    ...results.map(link => [link.id, (1000 * link.gapM).toFixed(2) + " mm / " + (1000 * link.toleranceM).toFixed(1) + " mm",
-      link.gapM > link.toleranceM]),
+    ...results.map(link => [link.id, (1000 * link.gapM).toFixed(2) + " mm / " + (1000 * link.toleranceM).toFixed(1) + " mm"
+      + (link.rotationDeg === undefined ? "" : " · " + link.rotationDeg.toFixed(2) + "° / " + link.rotationToleranceDeg.toFixed(1) + "°"),
+      link.gapM > link.toleranceM || link.rotationDeg > link.rotationToleranceDeg]),
     ...issues.filter(issue => !issue.measurement).map(issue => [issue.id, issue.code + " · " + (issue.anchors ?? []).join(", "), true]),
     ...angles.map(angle => [angle.id, (angle.deg === null ? "—" : angle.deg.toFixed(1) + "°") + " · " + angle.minDeg + "° to " + angle.maxDeg + "°", angle.status !== "ok"]),
   ];

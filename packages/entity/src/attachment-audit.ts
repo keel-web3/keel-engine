@@ -1,10 +1,11 @@
 /** A coordinate or direction in a right-handed frame. Positions are expressed in metres. */
 export type AttachmentPoint = readonly [number, number, number];
+export type AttachmentAxes = readonly [AttachmentPoint, AttachmentPoint, AttachmentPoint];
 
 /** Live world-space attachment point and optional columns of its local-to-world linear transform. */
 export interface PosedAttachmentAnchor {
   readonly p: AttachmentPoint;
-  readonly axes?: readonly [AttachmentPoint, AttachmentPoint, AttachmentPoint];
+  readonly axes?: AttachmentAxes;
 }
 
 export interface AttachmentDeclaration {
@@ -14,6 +15,10 @@ export interface AttachmentDeclaration {
   /** Child anchor relative to the parent anchor, expressed in parent-local axes. */
   readonly offset?: AttachmentPoint;
   readonly toleranceM: number;
+  /** Angular tolerance for the complete child frame in degrees. */
+  readonly rotationToleranceDeg?: number;
+  /** Optional authored child orientation in the parent's bind axes. */
+  readonly rotationOffset?: AttachmentAxes;
   /** Defaults to true. An absent optional anchor skips that tick. */
   readonly required?: boolean;
 }
@@ -33,15 +38,19 @@ export interface AttachmentSample extends FrameSite {
   readonly actual: AttachmentPoint;
   readonly expected: AttachmentPoint;
   readonly gapM: number;
+  readonly rotationDeg?: number;
+  readonly actualForward?: AttachmentPoint;
+  readonly expectedForward?: AttachmentPoint;
 }
 
-export type AttachmentErrorCode = "missing-anchor" | "bad-anchor" | "attachment-gap";
+export type AttachmentErrorCode = "missing-anchor" | "bad-anchor" | "attachment-gap" | "attachment-rotation";
 
 export interface AttachmentIdentity {
   readonly id: string;
   readonly child: string;
   readonly parent: string;
   readonly toleranceM: number;
+  readonly rotationToleranceDeg?: number;
 }
 
 export interface AttachmentFrameIssue extends AttachmentIdentity, FrameSite {
@@ -67,6 +76,8 @@ export interface AttachmentAuditEntry extends AttachmentIdentity {
   readonly skipped: number;
   readonly failed: number;
   readonly maxGapM: number | null;
+  readonly maxRotationDeg?: number | null;
+  readonly worstRotation?: AttachmentSample | null;
   readonly firstErrorTick: number | null;
   readonly worst: AttachmentSample | null;
 }
@@ -91,12 +102,34 @@ function parentBasis(axes: PosedAttachmentAnchor["axes"]): axes is NonNullable<P
   return Number.isFinite(det) && det !== 0;
 }
 
+const dot = (a: AttachmentPoint,b: AttachmentPoint) => a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const IDENTITY: AttachmentAxes = [[1,0,0],[0,1,0],[0,0,1]];
+
+function rigidBasis(input: AttachmentAxes | undefined): AttachmentAxes | undefined {
+  if (!parentBasis(input)) return;
+  const normalize = (p: AttachmentPoint): AttachmentPoint => {
+    const length = Math.hypot(...p);
+    return [p[0]/length,p[1]/length,p[2]/length];
+  };
+  const [x,y,z] = input.map(normalize) as unknown as AttachmentAxes;
+  const cross: AttachmentPoint = [x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];
+  if (![dot(x,y),dot(x,z),dot(y,z)].every(value=>Math.abs(value)<1e-4) || dot(cross,z) < .9999) return;
+  return [x,y,z];
+}
+
+function rotateBasis(parent: AttachmentAxes, local: AttachmentAxes): AttachmentAxes {
+  return local.map(([x,y,z])=>[0,1,2].map(i=>x*parent[0][i]!+y*parent[1][i]!+z*parent[2][i]!)) as unknown as AttachmentAxes;
+}
+
 type AuditState = {
   readonly declaration: AttachmentDeclaration;
   readonly identity: AttachmentIdentity;
   readonly offset: AttachmentPoint;
   readonly hasOffset: boolean;
   readonly errors: Map<AttachmentErrorCode, AttachmentAuditError>;
+  readonly rotationOffset?: AttachmentAxes;
+  lastErrorTick: number | null;
+  worstRotation: AttachmentSample | null;
   samples: number;
   skipped: number;
   failed: number;
@@ -109,13 +142,15 @@ function addError(state: AuditState, code: AttachmentErrorCode, first: Attachmen
   onIssue?.({ ...state.identity, ...first, code });
   const previous = state.errors.get(code);
   const measurement = first.measurement;
-  const worst = measurement && (!previous?.worst || measurement.gapM > previous.worst.gapM)
+  const magnitude = (sample: AttachmentSample) => code === "attachment-rotation" ? sample.rotationDeg! : sample.gapM;
+  const worst = measurement && (!previous?.worst || magnitude(measurement) > magnitude(previous.worst))
     ? measurement : previous?.worst;
   state.errors.set(code, {
     ...state.identity, code, count: (previous?.count ?? 0) + 1,
     first: previous?.first ?? first, ...(worst ? { worst } : {}),
   });
-  state.failed += 1;
+  if (state.lastErrorTick !== first.tick) state.failed += 1;
+  state.lastErrorTick = first.tick;
   state.firstErrorTick ??= first.tick;
 }
 
@@ -131,14 +166,20 @@ export function auditAttachments(
   if (!declarations.length) throw new RangeError("An attachment audit needs at least one declaration");
   const seen = new Set<string>();
   const state: AuditState[] = declarations.map(declaration => {
-    const { id, child, parent, toleranceM, offset = [0, 0, 0] } = declaration;
+    const { id, child, parent, toleranceM, offset = [0, 0, 0], rotationToleranceDeg, rotationOffset } = declaration;
+    const authoredRotation = rotationToleranceDeg === undefined ? undefined : rigidBasis(rotationOffset ?? IDENTITY);
     if (!id.trim() || !child.trim() || !parent.trim() || seen.has(id) || child === parent
-      || !Number.isFinite(toleranceM) || toleranceM < 0 || !finitePoint(offset)) {
+      || !Number.isFinite(toleranceM) || toleranceM < 0 || !finitePoint(offset)
+      || (rotationOffset !== undefined && rotationToleranceDeg === undefined)
+      || (rotationToleranceDeg !== undefined && (!Number.isFinite(rotationToleranceDeg) || rotationToleranceDeg < 0
+        || rotationToleranceDeg > 180 || !authoredRotation))) {
       throw new RangeError(`Invalid or duplicate attachment declaration: ${id}`);
     }
     seen.add(id);
     return {
-      declaration, identity: { id, child, parent, toleranceM }, offset,
+      declaration, identity: { id, child, parent, toleranceM,
+        ...(rotationToleranceDeg === undefined ? {} : {rotationToleranceDeg}) }, offset,
+      rotationOffset:authoredRotation,lastErrorTick:null,worstRotation:null,
       hasOffset: offset.some(component => component !== 0), errors: new Map(),
       samples: 0, skipped: 0, failed: 0, firstErrorTick: null, worst: null,
     };
@@ -173,8 +214,10 @@ export function auditAttachments(
 
       const axes = parentAnchor.axes;
       const invalid: string[] = [];
-      if (!finitePoint(childAnchor.p)) invalid.push(child);
-      if (!finitePoint(parentAnchor.p) || (entry.hasOffset && !parentBasis(axes))) invalid.push(parent);
+      const childBasis = entry.rotationOffset ? rigidBasis(childAnchor.axes) : undefined;
+      const parentOrtho = entry.rotationOffset ? rigidBasis(axes) : undefined;
+      if (!finitePoint(childAnchor.p) || (entry.rotationOffset && !childBasis)) invalid.push(child);
+      if (!finitePoint(parentAnchor.p) || (entry.hasOffset && !parentBasis(axes)) || (entry.rotationOffset && !parentOrtho)) invalid.push(parent);
       if (invalid.length) {
         addError(entry, "bad-anchor", { ...site, anchors: invalid }, onIssue);
         continue;
@@ -193,11 +236,22 @@ export function auditAttachments(
         continue;
       }
 
-      const measurement = { ...site, actual, expected, gapM };
+      const expectedBasis = parentOrtho && entry.rotationOffset ? rotateBasis(parentOrtho,entry.rotationOffset) : undefined;
+      const rotation = childBasis && expectedBasis ? {
+        rotationDeg: Math.acos(Math.max(-1,Math.min(1,
+          (dot(childBasis[0],expectedBasis[0])+dot(childBasis[1],expectedBasis[1])+dot(childBasis[2],expectedBasis[2])-1)/2,
+        )))*180/Math.PI,
+        actualForward:childBasis[2],expectedForward:expectedBasis[2],
+      } : undefined;
+      const measurement = { ...site, actual, expected, gapM, ...rotation };
       onMeasurement?.({ ...entry.identity, ...measurement });
       entry.samples += 1;
       if (!entry.worst || gapM > entry.worst.gapM) entry.worst = measurement;
       if (gapM > toleranceM) addError(entry, "attachment-gap", { ...site, measurement }, onIssue);
+      if (rotation && rotation.rotationDeg > (entry.worstRotation?.rotationDeg ?? -1)) entry.worstRotation = measurement;
+      if (rotation && rotation.rotationDeg > entry.declaration.rotationToleranceDeg!) {
+        addError(entry, "attachment-rotation", { ...site, measurement }, onIssue);
+      }
     }
   }
 
@@ -209,6 +263,7 @@ export function auditAttachments(
     attachments: state.map(entry => ({
       ...entry.identity, samples: entry.samples, skipped: entry.skipped, failed: entry.failed,
       maxGapM: entry.worst?.gapM ?? null, firstErrorTick: entry.firstErrorTick, worst: entry.worst,
+      ...(entry.rotationOffset ? {maxRotationDeg:entry.worstRotation?.rotationDeg ?? null,worstRotation:entry.worstRotation} : {}),
     })),
   };
 }
