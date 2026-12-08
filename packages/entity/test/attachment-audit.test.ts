@@ -131,3 +131,20 @@ test("rotation audit respects a deliberate bind rotation and rejects reflected a
   equal(auditAttachments([declaration],[matching]).ok,true);
   equal(auditAttachments([declaration],[matching,mirrored]).errors[0]?.code,"bad-anchor");
 });
+
+test("the up axis reveals roll even when the forward axes match", () => {
+  const axes = [[1,0,0],[0,1,0],[0,0,1]] as const;
+  const rolled = [[0,1,0],[-1,0,0],[0,0,1]] as const;
+  const declaration = { ...boot, rotationToleranceDeg: 0 };
+  const take = [
+    { tick: 0, anchors: { [boot.child]: { p: parent.p, axes: rolled }, [boot.parent]: { p: parent.p, axes: rolled } } },
+    { tick: 1, anchors: { [boot.child]: { p: parent.p, axes: rolled }, [boot.parent]: { p: parent.p, axes } } },
+  ];
+  const { attachments, errors } = auditAttachments([declaration], take);
+  equal(attachments[0]?.firstErrorTick, 1);
+  equal(attachments[0]?.maxRotationDeg, 90);
+  const worst = errors[0]?.worst;
+  deepStrictEqual(worst?.actualForward, worst?.expectedForward);
+  deepStrictEqual(worst?.actualUp, [-1,0,0]);
+  deepStrictEqual(worst?.expectedUp, [0,1,0]);
+});

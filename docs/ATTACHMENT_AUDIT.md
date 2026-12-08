@@ -262,8 +262,8 @@ parent-local basis columns. Use the same right-handed local axes on both
 anchors. Nonuniform scale in a basis is separated from rotation. Reflected
 and skewed columns are invalid. At each tick the audit reports distance
 in metres and residual orientation in degrees. The inspector draws the
-expected forward direction as a dashed ray and the rendered direction as
-a solid ray. The angle check includes roll even if both forward rays overlap.
+expected directions as dashed rays and the rendered directions as solid rays.
+The shorter up ray shows roll when the forward rays overlap.
 
 ### Nested recipe joints
 

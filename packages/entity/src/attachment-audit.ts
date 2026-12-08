@@ -41,6 +41,8 @@ export interface AttachmentSample extends FrameSite {
   readonly rotationDeg?: number;
   readonly actualForward?: AttachmentPoint;
   readonly expectedForward?: AttachmentPoint;
+  readonly actualUp?: AttachmentPoint;
+  readonly expectedUp?: AttachmentPoint;
 }
 
 export type AttachmentErrorCode = "missing-anchor" | "bad-anchor" | "attachment-gap" | "attachment-rotation";
@@ -119,6 +121,14 @@ function rigidBasis(input: AttachmentAxes | undefined): AttachmentAxes | undefin
 
 function rotateBasis(parent: AttachmentAxes, local: AttachmentAxes): AttachmentAxes {
   return local.map(([x,y,z])=>[0,1,2].map(i=>x*parent[0][i]!+y*parent[1][i]!+z*parent[2][i]!)) as unknown as AttachmentAxes;
+}
+
+function angleBetween(a: AttachmentAxes, b: AttachmentAxes): number {
+  const [x, y, z] = a;
+  const [i, j, k] = b;
+  const cosine = (dot(x, i) + dot(y, j) + dot(z, k) - 1) / 2;
+  const sine = Math.hypot(dot(k, y) - dot(j, z), dot(i, z) - dot(k, x), dot(j, x) - dot(i, y)) / 2;
+  return Math.atan2(sine, cosine) * 180 / Math.PI;
 }
 
 type AuditState = {
@@ -238,10 +248,9 @@ export function auditAttachments(
 
       const expectedBasis = parentOrtho && entry.rotationOffset ? rotateBasis(parentOrtho,entry.rotationOffset) : undefined;
       const rotation = childBasis && expectedBasis ? {
-        rotationDeg: Math.acos(Math.max(-1,Math.min(1,
-          (dot(childBasis[0],expectedBasis[0])+dot(childBasis[1],expectedBasis[1])+dot(childBasis[2],expectedBasis[2])-1)/2,
-        )))*180/Math.PI,
-        actualForward:childBasis[2],expectedForward:expectedBasis[2],
+        rotationDeg: angleBetween(childBasis, expectedBasis),
+        actualForward: childBasis[2], expectedForward: expectedBasis[2],
+        actualUp: childBasis[1], expectedUp: expectedBasis[1],
       } : undefined;
       const measurement = { ...site, actual, expected, gapM, ...rotation };
       onMeasurement?.({ ...entry.identity, ...measurement });

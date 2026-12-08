@@ -55,11 +55,14 @@ function render() {
       const expected = draw(result.expected), actual = draw(result.actual);
       line(expected, actual, color, 3); point(expected, color, 5, true); point(actual, color, 4, false);
       if (finite(result.actualForward) && finite(result.expectedForward)) {
-        const ray = (origin, axis) => origin.map((v,i) => v + .085 * axis[i]);
+        const ray = (origin, axis, length = .085) => origin.map((v,i) => v + length * axis[i]);
+        const hasUp = finite(result.actualUp) && finite(result.expectedUp);
         ctx.setLineDash([5,4]);
         line(expected,draw(ray(result.expected,result.expectedForward)),"#78bfed",2);
+        if (hasUp) line(expected,draw(ray(result.expected,result.expectedUp,.05)),"#78bfed",2);
         ctx.setLineDash([]);
         line(actual,draw(ray(result.actual,result.actualForward)),angularFailure ? "#ff636d" : "#6fddb2",2);
+        if (hasUp) line(actual,draw(ray(result.actual,result.actualUp,.05)),angularFailure ? "#ff636d" : "#6fddb2",2);
       }
     }
     ctx.font = "13px system-ui";
