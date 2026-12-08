@@ -104,10 +104,10 @@ export function seedWatch(seed: unknown, ctx: { frame: Sex; age?: number }): Wat
   const dr = S(seed, "jewellery.watch.dial");
   const dial: DialStyle = pickW(dr, [["minimal", 0.2], ["baton", 0.34], ["dive", frame === "m" ? 0.2 : 0.06], ["chrono", frame === "m" ? 0.14 : 0.04], ["roman", frame === "f" ? 0.22 : 0.1]] as const);
   const dialColour: DialColour = pickW(dr, [["black", 0.28], ["white", 0.26], ["navy", 0.14], ["silver", 0.1], ["green", 0.06], ["champagne", 0.08], ["salmon", 0.03], ["slate", 0.05]] as const);
-  const cuff: "over" | "under" = kind === "smart" || strap === "rubber" || strap === "nato" ? (S(seed, "jewellery.watch.cuff").f() < 0.88 ? "over" : "under") : (S(seed, "jewellery.watch.cuff").f() < 0.45 ? "over" : "under");
+
   return {
     kind, side, shape, metal, diameter, thickness, lugWidth, bezel: dial === "dive" ? "dive" : pickW(dr, [["thin", 0.55], ["fluted", 0.2], ["coin", 0.25]] as const),
-    dial, dialColour, strap, strapColour, strapThick: +(tlo + (thi - tlo) * sr.f()).toFixed(4), ease: +S(seed, "jewellery.watch.ease").f().toFixed(3), cuff,
+    dial, dialColour, strap, strapColour, strapThick: +(tlo + (thi - tlo) * sr.f()).toFixed(4), ease: +S(seed, "jewellery.watch.ease").f().toFixed(3), cuff: "under",
     offset: +(0.002 + 0.012 * S(seed, "jewellery.watch.offset").f()).toFixed(4), crown: dr.f() < 0.2 ? "onion" : "plain", date: dr.f() < 0.5,
   };
 }
@@ -298,6 +298,16 @@ export function fitWatch(spec: WatchSpec, wrist: WristModel): WatchFit {
 /** Watch space: x the 3 o'clock side (crown), y 12 o'clock, z out of the dial; origin at the case back's centre. */
 export interface WatchClockParts { readonly hands:Part[]; readonly digits:Part[][] }
 export interface WatchParts { readonly parts: readonly Part[]; readonly mass: number; readonly clock?:WatchClockParts }
+
+/** Fit a watch to skin and conceal it when the cuff overlaps its rigid case or strap.
+ * The guard leaves room for cloth and watch to move on their own bind frames. */
+export function fitWatchUnderSleeve(spec: WatchSpec, wrist: WristModel): { fit: WatchFit; hidden: boolean } {
+  const fittedSpec = conformWatch({ ...spec, cuff: "under" }, wrist);
+  const fit = fitWatch(fittedSpec, wrist);
+  const strapEnd = (fit.caseS[0] + fit.caseS[1] + fittedSpec.lugWidth) * .5;
+  const covered = Boolean(wrist.sleeve) && wrist.cuffS < Math.max(fit.caseS[1], strapEnd) + .003;
+  return { fit, hidden: !fit.fits || covered };
+}
 
 function caseOutline(spec: WatchSpec): { poly: [number, number][]; Rx: number; Ry: number } {
   const L = caseLength(spec), Rx = L.along / 2, Ry = L.across / 2, poly: [number, number][] = [];

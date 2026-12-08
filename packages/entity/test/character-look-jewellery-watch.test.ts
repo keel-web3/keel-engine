@@ -3,7 +3,7 @@
 import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
-  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, conformWatch, diagnoseWatch, ellipsePerimeter, failed, fitWatch, seedWatch, toWorld, watchClockTime, watchParts, wristFromCircumference, wristPerimeter,
+  CASE_SHAPES, STRAP_KINDS, WATCH_KINDS, conformWatch, diagnoseWatch, ellipsePerimeter, failed, fitWatch, fitWatchUnderSleeve, seedWatch, toWorld, watchClockTime, watchParts, wristFromCircumference, wristPerimeter,
   type WatchSpec,
 } from "../src/character-look/jewellery/index.ts";
 
@@ -29,7 +29,7 @@ test("seeded watches: deterministic, by sex and age, kinds and straps all drawn,
   let smartYoung = 0, nYoung = 0, smartOld = 0, nOld = 0;
   for (let i = 0; i < 1500; i++) {
     const w = seedWatch(i, { frame: i & 1 ? "f" : "m", age: 22 }), o = seedWatch(i, { frame: i & 1 ? "f" : "m", age: 72 });
-    if (w) { kinds.add(w.kind); straps.add(w.strap); shapes.add(w.shape); nYoung++; if (w.kind === "smart") smartYoung++; assert.ok(w.diameter >= 0.026 && w.diameter <= 0.048, `${w.diameter}`); assert.ok(w.lugWidth >= 0.012 && w.lugWidth <= 0.024); }
+    if (w) { assert.equal(w.cuff,"under"); kinds.add(w.kind); straps.add(w.strap); shapes.add(w.shape); nYoung++; if (w.kind === "smart") smartYoung++; assert.ok(w.diameter >= 0.026 && w.diameter <= 0.048, `${w.diameter}`); assert.ok(w.lugWidth >= 0.012 && w.lugWidth <= 0.024); }
     if (o) { nOld++; if (o.kind === "smart") smartOld++; }
   }
   for (const k of WATCH_KINDS) assert.ok(kinds.has(k), k);
@@ -165,4 +165,19 @@ test("live watch exposes moving parts and follows local time through midnight", 
     if(kind==="analogue")assert.equal(clock.hands.length,3);
     else assert.deepEqual(clock.digits.map(d=>d.length),[7,7,7,7]);
   }
+});
+
+
+test("skin-only wardrobe fit conceals covered watches and leaves exposed wrists visible", () => {
+  const legacy = { ...base, cuff: "over" } as const;
+  const bare = fitWatchUnderSleeve(legacy, herWrist());
+  const shortSleeve = fitWatchUnderSleeve(legacy, herWrist({thick:.003,cuffS:.20}));
+  const longSleeve = fitWatchUnderSleeve(legacy, herWrist({thick:.003,cuffS:0}));
+  const crossing = fitWatchUnderSleeve(legacy, herWrist({thick:.003,cuffS:bare.fit.caseS[1]-.002}));
+  assert.ok(!bare.hidden && !shortSleeve.hidden);
+  assert.equal(bare.fit.worn,"skin");
+  assert.deepEqual(shortSleeve.fit.frame,bare.fit.frame);
+  assert.equal(longSleeve.fit.worn,"under-cuff");
+  assert.deepEqual(longSleeve.fit.frame,bare.fit.frame);
+  assert.ok(longSleeve.hidden && crossing.hidden);
 });
