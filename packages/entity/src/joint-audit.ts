@@ -109,7 +109,8 @@ export function auditJointSurface(input: {
     [buffer[3 * i]!, buffer[3 * i + 1]!, buffer[3 * i + 2]!];
   const normal = (a: AttachmentPoint, b: AttachmentPoint, c: AttachmentPoint) => {
     const n = cross(sub(b, a), sub(c, a));
-    return norm(n) > 1e-12 ? n : null;
+    const length = norm(n);
+    return length > 1e-12 ? [n[0] / length, n[1] / length, n[2] / length] as const : null;
   };
   const edges = new Map<string, SurfaceEdge>();
   let degenerateFaces = 0;

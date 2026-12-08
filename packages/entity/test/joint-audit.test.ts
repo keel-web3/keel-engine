@@ -50,3 +50,12 @@ test("posed surface audit measures edge strain and collapsed faces", () => {
   expect(auditJointSurface({ ...surface, posed: collapsed }).degenerateFaces).toBe(1);
   expect(auditJointSurface({ ...surface, radius: .1 }).status).toBe("insufficient-surface");
 });
+
+
+test("posed surface audit is invariant to rigid placement", () => {
+  const posed = [5, -3, 0, 5, -2, 0, 4, -3, 0, 4, -2, 0];
+  const report = auditJointSurface({ ...surface, posed });
+  expect(report.status).toBe("ok");
+  expect(report.minLengthRatio).toBe(1);
+  expect(report.worstBend?.addedDeg).toBe(0);
+});
