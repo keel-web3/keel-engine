@@ -206,3 +206,16 @@ test("different chain sizes keep their own length on different neck sections",()
     assert.ok(chain.stretch()<.03,String(chain.stretch()));
   }
 });
+
+test("measured chart sizing preserves the chain's ease around different necks", () => {
+  const chartCircumferenceM=.398;
+  for(const circumferenceM of [.31,.46]){
+    const neck={...NECK,circumferenceM,chartCircumferenceM};
+    const wearing=(length:number)=>new ChainSim({...HER_NECKLACE,length},shell,neck,{friction}).worn;
+    const choker=wearing(.36), collarbone=wearing(.43), longer=wearing(.52);
+    assert.ok(choker<collarbone);
+    assert.ok(Math.abs(collarbone-circumferenceM-.032)<1e-9);
+    assert.ok(Math.abs(longer-collarbone-.09)<1e-9);
+    assert.equal(new ChainSim({...HER_NECKLACE,length:.43,sizing:"physical"},shell,neck,{friction}).worn,.43);
+  }
+});

@@ -178,6 +178,8 @@ export interface NeckLandmarks {
   readonly halfWidth: number;
   /** Circumference of the measured wearing section in metres. */
   readonly circumferenceM?: number;
+  /** Neck circumference assumed by this recipe's length chart (metres). */
+  readonly chartCircumferenceM?: number;
   /**
    * The wearer's neck base against the one the chart lengths assume (default 1). A stylised figure's neck can be
    * slimmer than the average the jeweller's chart was written for (a 45 cm princess "at the collarbone" assumes a base
@@ -284,7 +286,10 @@ export class ChainSim {
     // section. Physical item sizes retain the exact authored loop length.
     const minimum = neck.circumferenceM === undefined
       ? 2 * Math.PI * neck.halfWidth * 1.08 : neck.circumferenceM * 1.055 + Math.PI * spec.gauge;
-    const chartFit = Math.max(spec.length * (neck.fit ?? 1), minimum);
+    const requested = neck.circumferenceM === undefined || neck.chartCircumferenceM === undefined
+      ? spec.length * (neck.fit ?? 1)
+      : neck.circumferenceM + (spec.length - neck.chartCircumferenceM);
+    const chartFit = Math.max(requested, minimum);
     this.worn = spec.sizing === "physical" ? spec.length : chartFit;
     this.n = Math.max(32, opts.nodes ?? Math.round(this.worn / 0.007));
     this.rest = this.worn / this.n;
