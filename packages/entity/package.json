@@ -57,7 +57,8 @@
     "./parametric-body": "./src/parametric-body.ts",
     "./body-recipe": "./src/body-recipe.ts",
     "./body-weights": "./src/body-weights.ts",
-    "./wardrobe": "./src/wardrobe/index.ts"
+    "./wardrobe": "./src/wardrobe/index.ts",
+    "./wardrobe/weighted-choice": "./src/wardrobe/weighted-choice.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
