@@ -5,7 +5,7 @@ import { test } from "bun:test";
 import assert from "node:assert/strict";
 import {
   CHAIN_TYPES, ChainSim, clearChainSample, HER_LOOK, HER_NECKLACE, HIM_LOOK, NECKLACE_LENGTHS, chainMesh, contactStrip, lengthName, lookOf, lookStages,
-  necklaceKey, seedNecklace, type ChainShell, type NecklaceSpec,
+  measureNeckLoop, necklaceKey, seedNecklace, type ChainShell, type NecklaceSpec,
 } from "../src/character-look/index.ts";
 
 const smin = (a: number, b: number, k: number) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - (h * h * k) / 4; };
@@ -169,4 +169,40 @@ test("nape retention supports the back of a normal drape and allows an authored 
   explicitRelaxed.settle();
   assert.deepEqual(explicitRelaxed.snapshot(), ordinarySolve.snapshot());
   assert.notEqual(necklaceKey(necklace), necklaceKey(relaxed));
+});
+
+test("putting on a measured chain leaves gravity free to move it along the shell", () => {
+  const dressingContour={axisZ:-.012,height:.525,sideDrop:.008,radiusAt:()=>.054};
+  const spec:NecklaceSpec={...HER_NECKLACE,length:.51};
+  const earth=new ChainSim(spec,shell,NECK,{friction,dressingContour});
+  const zero=new ChainSim(spec,shell,NECK,{friction,dressingContour,gravity:[0,0,0]});
+  assert.deepEqual(earth.snapshot(),zero.snapshot());
+  earth.settle();
+  zero.settle();
+  assert.ok(earth.at(0)[1]<zero.at(0)[1]-.005);
+  assert.ok(earth.clearance().min>-.001);
+  assert.ok(earth.stretch()<.03);
+  const relaxed={...spec,drape:"relaxed" as const};
+  const free=new ChainSim(relaxed,shell,NECK,{friction});
+  const configured=new ChainSim(relaxed,shell,NECK,{friction,dressingContour});
+  assert.deepEqual(free.snapshot(),configured.snapshot());
+});
+
+test("different chain sizes keep their own length on different neck sections",()=>{
+  for(const [radius,length,gauge] of [[.041,.36,.0012],[.067,.59,.005]] as const){
+    const circumferenceM=measureNeckLoop(0,.517,0,()=>radius);
+    assert.ok(circumferenceM!==undefined && Math.abs(circumferenceM-2*Math.PI*radius)<.001);
+    const neck={notch:[0,.47,radius] as const,c7:[0,.50,-radius] as const,halfWidth:radius,circumferenceM};
+    const section:ChainShell={d:(x,y,z)=>Math.min(
+      rbox(x,y,z,.19,.19,.096,.061),
+      Math.hypot(x,y-Math.max(.42,Math.min(.68,y)),z)-radius,
+    )};
+    const dressingContour={axisZ:0,height:.517,sideDrop:.006,radiusAt:()=>radius};
+    const chain=new ChainSim({...HER_NECKLACE,length,gauge,sizing:"physical"},section,neck,{friction,dressingContour});
+    chain.settle();
+    assert.equal(chain.worn,length);
+    assert.ok(chain.at(chain.n>>1)[1]>chain.at(0)[1],String(chain.at(0)));
+    assert.ok(chain.clearance().min>-.001);
+    assert.ok(chain.stretch()<.03,String(chain.stretch()));
+  }
 });

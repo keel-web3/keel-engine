@@ -164,6 +164,8 @@ export interface ChainShell {
   /** the fields d is the min of (skin, a garment, the neck ...): each node freezes a contact per part near it, so a
    *  crease where two meet holds at runtime too; absent = d alone */
   readonly parts?: readonly ((x: number, y: number, z: number) => number)[];
+  /** Lightweight signed distance to a deforming layer for runtime contact. */
+  readonly posedSkin?: (x:number,y:number,z:number)=>number;
 }
 export interface Friction { readonly static: number; readonly kinetic: number }
 /** Where the chain is put on before it settles: the neck's base, from the body's landmarks. */
@@ -174,6 +176,8 @@ export interface NeckLandmarks {
   readonly c7: V3;
   /** the neck's half width at its base (m) */
   readonly halfWidth: number;
+  /** Circumference of the measured wearing section in metres. */
+  readonly circumferenceM?: number;
   /**
    * The wearer's neck base against the one the chart lengths assume (default 1). A stylised figure's neck can be
    * slimmer than the average the jeweller's chart was written for (a 45 cm princess "at the collarbone" assumes a base
@@ -181,6 +185,25 @@ export interface NeckLandmarks {
    */
   readonly fit?: number;
 }
+/** Circumference through samples of the generated wearing surface. */
+export function measureNeckLoop(
+  axisZ:number,height:number,sideDrop:number,
+  radiusAt:(x:number,y:number,z:number)=>number|undefined,
+):number|undefined {
+  const count=64;
+  let perimeter=0,previous:V3|undefined;
+  for(let i=0;i<=count;i++){
+    const theta=i*2*Math.PI/count, x=Math.sin(theta), z=Math.cos(theta);
+    const y=height-sideDrop*(1+z);
+    const radius=radiusAt(x,y,axisZ+z);
+    if(radius===undefined)return undefined;
+    const point:V3=[x*radius,y,axisZ+z*radius];
+    if(previous)perimeter+=Math.hypot(point[0]-previous[0],point[1]-previous[1],point[2]-previous[2]);
+    previous=point;
+  }
+  return perimeter;
+}
+
 export interface ChainSimOptions {
   /** nodes along the loop (default: one per ~7 mm, at least 32) */
   readonly nodes?: number;
@@ -196,6 +219,14 @@ export interface ChainSimOptions {
    * A loop can slide sideways against the shell. The limit fades into
    * the unrestrained side runs over this fraction of the loop per side. */
   readonly napeRetention?: { readonly dropM: number; readonly blendDropM: number; readonly halfArc: number };
+  /** Geometry for putting the necklace on around the wearer. The initial
+   * curve comes from these neck sections, then gravity and contact settle it. */
+  readonly dressingContour?: {
+    readonly axisZ: number;
+    readonly height: number;
+    readonly sideDrop: number;
+    readonly radiusAt: (x:number,y:number,z:number) => number | undefined;
+  };
   readonly guides?: readonly { readonly phase: number; readonly point: V3; readonly reach: number }[];
   readonly line?: FlexibleLineRecipe;
   /** Dressing height above a folded garment edge, sampled in shell space.
@@ -246,7 +277,14 @@ export class ChainSim {
   constructor(spec: NecklaceSpec, shell: ChainShell, neck: NeckLandmarks, opts: ChainSimOptions) {
     this.spec = spec; this.shell = shell; this.neck = neck; this.opts = opts;
     if (!(spec.length > 0) || !Number.isFinite(spec.length)) throw new RangeError("Invalid necklace length");
-    const chartFit = Math.max(spec.length * (neck.fit ?? 1), 2 * Math.PI * neck.halfWidth * 1.08);
+    if (neck.circumferenceM !== undefined && (!Number.isFinite(neck.circumferenceM) || neck.circumferenceM <= 0)) {
+      throw new RangeError("Invalid neck circumference");
+    }
+    // Chart sizing leaves room for the links to turn around the measured
+    // section. Physical item sizes retain the exact authored loop length.
+    const minimum = neck.circumferenceM === undefined
+      ? 2 * Math.PI * neck.halfWidth * 1.08 : neck.circumferenceM * 1.055 + Math.PI * spec.gauge;
+    const chartFit = Math.max(spec.length * (neck.fit ?? 1), minimum);
     this.worn = spec.sizing === "physical" ? spec.length : chartFit;
     this.n = Math.max(32, opts.nodes ?? Math.round(this.worn / 0.007));
     this.rest = this.worn / this.n;
@@ -280,6 +318,10 @@ export class ChainSim {
           || !Number.isFinite(guide.reach) || guide.reach < 0) throw new RangeError("Invalid necklace contact guide");
       return { index: Math.round(this.n * guide.phase) % this.n, point: guide.point, reach: guide.reach };
     });
+    const band=opts.dressingContour;
+    if(band && (![band.axisZ,band.height,band.sideDrop].every(Number.isFinite) || band.sideDrop<0)){
+      throw new RangeError("Invalid necklace nape contact band");
+    }
     const retention = opts.napeRetention;
     const gravityLength = Math.hypot(...this.gravity);
     if (retention && (!Number.isFinite(retention.dropM) || retention.dropM < 0
@@ -324,6 +366,7 @@ export class ChainSim {
       this.set(i, [x, support === undefined ? y : Math.max(y,support+this.radius), z]);
     }
     if (this.hasPendant) { const p = this.at(0); this.set(this.n, [p[0], p[1] - this.bail, p[2] + 0.002]); }
+    this.putOnContour();
     this.retainNape();
     // (pushed out of the shell where the ring started inside it, then at rest: a push left in prev would be a velocity of
     // centimetres per substep and throw the chain off her)
@@ -372,6 +415,20 @@ export class ChainSim {
         if (pc <= 0) continue;
         px0 += qx * pc; py0 += qy * pc; pz0 += qz * pc;
         if (pc > pen) { pen = pc; nx = qx; ny = qy; nz = qz; }
+      }
+      const posedSkin=this.shell.posedSkin;
+      if(posedSkin){
+        const depth=r-posedSkin(px0,py0,pz0);
+        if(depth>0){
+          const h=.00025;
+          const [qx,qy,qz]=nrm([
+            posedSkin(px0+h,py0,pz0)-posedSkin(px0-h,py0,pz0),
+            posedSkin(px0,py0+h,pz0)-posedSkin(px0,py0-h,pz0),
+            posedSkin(px0,py0,pz0+h)-posedSkin(px0,py0,pz0-h),
+          ]);
+          px0+=qx*depth;py0+=qy*depth;pz0+=qz*depth;
+          if(depth>pen){pen=depth;nx=qx;ny=qy;nz=qz;}
+        }
       }
       if (pen <= 0) { this.contact[k] = 0; return; }
       fs = F.fs[k]!; fk = F.fk[k]!;
@@ -446,6 +503,48 @@ export class ChainSim {
       this.pos[index] += x * lift;
       this.pos[index + 1] += y * lift;
       this.pos[index + 2] += z * lift;
+    }
+  }
+
+  private putOnContour(): void {
+    const band=this.opts.dressingContour;
+    if(!band||this.spec.drape==="relaxed")return;
+    const samples=128;
+    const curve:Array<[number,number,number]>=[];
+    const lengths=new Float64Array(samples+1);
+    const update=(sag:number)=>{
+      for(let k=0;k<=samples;k++){
+        const angle=k*2*Math.PI/samples;
+        const forward=Math.cos(angle), x=Math.sin(angle);
+        const front=Math.max(0,forward);
+        const y=band.height-band.sideDrop*(1+forward)-sag*front*front;
+        const skin=band.radiusAt(x,y,band.axisZ+forward)??this.neck.halfWidth;
+        const radius=skin+this.radius+.0008;
+        const p:[number,number,number]=[radius*x,y,band.axisZ+radius*forward];
+        curve[k]=p;
+        if(k>0){
+          const prev=curve[k-1]!;
+          lengths[k]=lengths[k-1]!+Math.hypot(p[0]-prev[0],p[1]-prev[1],p[2]-prev[2]);
+        }
+      }
+      return lengths[samples]!;
+    };
+    let lo=0,hi=this.worn*.5;
+    for(let k=0;k<12;k++){
+      const mid=(lo+hi)*.5;
+      if(update(mid)<this.worn)lo=mid;else hi=mid;
+    }
+    const length=update((lo+hi)*.5);
+    for(let k=0,j=1;k<this.n;k++){
+      const at=k*length/this.n;
+      while(j<samples&&lengths[j]!<at)j++;
+      const a=curve[j-1]!,b=curve[j]!;
+      const f=(at-lengths[j-1]!)/Math.max(1e-9,lengths[j]!-lengths[j-1]!);
+      this.set(k,[a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,a[2]+(b[2]-a[2])*f]);
+    }
+    if(this.hasPendant){
+      const p=this.at(0);
+      this.set(this.n,[p[0],p[1]-this.bail,p[2]+.002]);
     }
   }
 
