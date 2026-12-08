@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildRadialContact, buildRadialRibbonContact } from "../src/garment/radial-contact.ts";
+import { buildRadialContact, buildRadialRibbonContact, coveredByRadialLayer } from "../src/garment/radial-contact.ts";
 
 test("contact fits the actual square mesh instead of an enclosing circle", () => {
   const p=[-1,0,-1, 1,0,-1, 1,0,1, -1,0,1, -1,2,-1, 1,2,-1, 1,2,1, -1,2,1];
@@ -23,4 +23,19 @@ test("a clothing ribbon catches on its profile without filling the open collar",
   expect(over(0,.007,-.047)).toBeLessThan(0);
   expect(over(0,.015,-.047)).toBeGreaterThan(.004);
   expect(over(0,.007,-.065)).toBeGreaterThan(.01);
+});
+
+test("a skin join stays active at a garment gap and when its clearance is ambiguous", () => {
+  const p=[-.06,0,-.06,.06,0,-.06,.06,0,.06,-.06,0,.06,
+    -.06,.20,-.06,.06,.20,-.06,.06,.20,.06,-.06,.20,.06];
+  const indices=[0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7];
+  const spec={axisZ:0,bottom:.001,top:.199,rows:40,sectors:48};
+  const closed=buildRadialContact(p,indices,spec);
+  const open=buildRadialContact(p,indices.filter((_,i)=>i<12||i>=18),spec);
+  const options={axisZ:0,marginM:.008,maxGapM:.045};
+  expect(coveredByRadialLayer(closed,[0,.10,.043],options)).toBe(true);
+  expect(coveredByRadialLayer(open,[0,.10,.043],options)).toBe(false);
+  expect(coveredByRadialLayer(closed,[0,.10,.057],options)).toBe(false);
+  expect(coveredByRadialLayer(closed,[0,.196,.043],options)).toBe(false);
+  expect(coveredByRadialLayer(closed,[0,.10,.007],options)).toBe(false);
 });

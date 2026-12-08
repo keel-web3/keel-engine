@@ -90,3 +90,23 @@ export function buildRadialRibbonContact(
     heightAt: (x:number,z:number)=>section(x,0,z,true),
   });
 }
+
+/** Conservative coverage for a local join. Adjacent rays must all hit a
+ * nearby opaque over-layer, so a missing panel or an edge keeps the join active.
+ * All inputs use the fitted garment's bind space and metres. */
+export function coveredByRadialLayer(
+  radiusAt: (x: number, y: number, z: number) => number | undefined,
+  [x, y, z]: readonly [number, number, number],
+  { axisZ, marginM, maxGapM }: { axisZ: number; marginM: number; maxGapM: number },
+): boolean {
+  const dz = z - axisZ, radius = Math.hypot(x, dz);
+  if (radius < 1e-6) return false;
+  const sx = dz / radius * marginM, sz = -x / radius * marginM;
+  return [[x, y, z], [x, y - marginM, z], [x, y + marginM, z],
+    [x + sx, y, z + sz], [x - sx, y, z - sz]].every(([a, b, c]) => {
+    const hit = radiusAt(a!, b!, c!);
+    if (hit === undefined) return false;
+    const clearance = hit - Math.hypot(a!, c! - axisZ);
+    return clearance >= marginM && clearance <= maxGapM;
+  });
+}
