@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { auditGarmentCoverage, fitGarmentNormalClearance } from "../src/garment/coverage-audit.ts";
 import { measureShellChannel, shellFromMesh } from "../src/contact-layers.ts";
+import { bindingEdges, fitSeamUnderBinding } from "../src/garment/coverage-edge.ts";
 
 const recipe = { id: "test.solid-cloth", edgeInset: .001, minClearance: .0005, search: .025 };
 const triangle = (x: number, z: number) => [x, 0, z, x + .03, 0, z, x, .03, z];
@@ -49,4 +50,17 @@ test("a posed channel has real space between facing contours", () => {
   expect(measure([...left, ...right]).width).toBeCloseTo(.040, 5);
   expect(measure([...left, ...wall(.008, 1), ...right]).status).toBe("blocked");
   expect(measure(left).status).toBe("unbounded");
+});
+
+test("seam placement uses the open sewn hem and limits its adjustment", () => {
+  const edges = bindingEdges([0, 1, 2, 1, 3, 2], vertex => vertex >= 2);
+  const positions = [[0, 0, 0], [.05, 0, 0], [0, .05, 0], [.05, .05, 0]] as const;
+  expect(edges.length).toBe(3);
+  expect(edges.every(([a, b]) => !(a === 1 && b === 2))).toBe(true);
+  const fit = (y: number) => fitSeamUnderBinding(edges, index => positions[index]!, [.025, y, .002],
+    { inset: .004, maxShift: .008 })!;
+  expect(fit(-.001).finalInset).toBeCloseTo(.004, 8);
+  expect(fit(-.001).point[2]).toBe(.002);
+  expect(fit(.006).shift).toBe(0);
+  expect(fit(-.020).status).toBe("outside-fit");
 });

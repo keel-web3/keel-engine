@@ -45,6 +45,7 @@
     "./garment/hem-drape": "./src/garment/hem-drape.ts",
     "./garment/layer-edge": "./src/garment/layer-edge.ts",
     "./garment/coverage-audit": "./src/garment/coverage-audit.ts",
+    "./garment/coverage-edge": "./src/garment/coverage-edge.ts",
     "./garment/shoe-field": "./src/garment/shoe-field.ts",
     "./garment/surface-attachment": "./src/garment/surface-attachment.ts",
     "./garment/radial-contact": "./src/garment/radial-contact.ts",
