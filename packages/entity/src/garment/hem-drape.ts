@@ -664,12 +664,35 @@ export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface)
     const o = (r * cols + q) * 3, r0 = Math.max(0, r - 1), r1 = Math.min(rows - 1, r + 1), q0 = (q + cols - 1) % cols, q1 = (q + 1) % cols;
     const ux = p[(r1 * cols + q) * 3]! - p[(r0 * cols + q) * 3]!, uy = p[(r1 * cols + q) * 3 + 1]! - p[(r0 * cols + q) * 3 + 1]!, uz = p[(r1 * cols + q) * 3 + 2]! - p[(r0 * cols + q) * 3 + 2]!;
     const vx = p[(r * cols + q1) * 3]! - p[(r * cols + q0) * 3]!, vy = p[(r * cols + q1) * 3 + 1]! - p[(r * cols + q0) * 3 + 1]!, vz = p[(r * cols + q1) * 3 + 2]! - p[(r * cols + q0) * 3 + 2]!;
-    // rows run down the leg, columns run e1 -> e2: (down x round) points outward
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+    // The angular basis is e2 = down × e1. Round × down points out.
+    let nx = vy * uz - vz * uy, ny = vz * ux - vx * uz, nz = vx * uy - vy * ux; const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
     nx /= l; ny /= l; nz /= l;
     n[o] = nx; n[o + 1] = ny; n[o + 2] = nz;
   }
   return out ?? { rows, cols, p, n };
+}
+
+/** Front-face winding for a HemSurface wall and turned-up lip. Outer
+ * vertices come first, then matching inner vertices in the same row order. */
+export function hemTubeIndices(rows: number, cols: number): Uint32Array {
+  const offset = rows * cols;
+  const indices = new Uint32Array(((rows - 1) * 4 + 2) * cols * 3);
+  let index = 0;
+  for (let row = 0; row < rows - 1; row++) {
+    for (let col = 0; col < cols; col++) {
+      const next = (col + 1) % cols;
+      const a = row * cols + col, b = row * cols + next;
+      const c = a + cols, d = b + cols;
+      indices.set([a,b,c,b,d,c,offset+a,offset+c,offset+b,offset+b,offset+c,offset+d], index);
+      index += 12;
+    }
+  }
+  for (let col = 0; col < cols; col++) {
+    const a = offset - cols + col, b = offset - cols + (col + 1) % cols;
+    indices.set([a,b,offset+a,b,offset+b,offset+a], index);
+    index += 6;
+  }
+  return indices;
 }
 
 /** The field's gradient at p by central differences 1 mm apart (solve space), into n: the fallback where the cell's own

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildShoe, FOOT_MEAN, PROGRAMS, RES, type BuiltShoe, type ProgramId } from "@keel-engine/entity/footwear";
 import { buildShoeField, placedDistance, placedShoe, sampleField, shoeField, type FieldSurface, type PlacedField, type V3 } from "../src/garment/shoe-field.ts";
-import { assignHemTiers, HEM_FRAME_CAP_MS, HEM_PHONE_MS, HEM_TIER_SOLVE, HemBudget, HemDrape, hemTierForPx, hemReport, hemSurface, pushSurfaceOut, rideUp, RIDE_UP, denimLaws, type HemFit, type HemFrame } from "../src/garment/hem-drape.ts";
+import { assignHemTiers, HEM_FRAME_CAP_MS, HEM_PHONE_MS, HEM_TIER_SOLVE, HemBudget, HemDrape, hemTierForPx, hemReport, hemSurface, hemTubeIndices, pushSurfaceOut, rideUp, RIDE_UP, denimLaws, type HemFit, type HemFrame } from "../src/garment/hem-drape.ts";
 
 // a box as triangles; `hollow`: two nested boxes (a double wall) with the top face of both cut away (a collar opening)
 function box(h: V3, c: V3 = [0, 0, 0], skipTop = false, flip = false): { P: number[]; I: number[] } {
@@ -100,6 +100,29 @@ const edgeRadius = (h: HemDrape) => {
   }
   return r / N;
 };
+
+test("the hem surface and outer wall face out around a tilted shin", () => {
+  const h = settle("baggy", frame("blockboot", {lean:.35}), 1);
+  const surface = hemSurface(h);
+  const indices = hemTubeIndices(surface.rows, surface.cols);
+  for (let col = 0; col < surface.cols; col++) {
+    const i=col*3;
+    const radial = [surface.p[i]!-h.seam[0],surface.p[i+1]!-h.seam[1],surface.p[i+2]!-h.seam[2]];
+    const normal = surface.n.subarray(i,i+3);
+    const direction = radial.reduce((sum, axis, k) => sum + axis*normal[k]!, 0) / Math.hypot(...radial);
+    assert.ok(direction > .8, `outward hem normal at column ${col}: ${direction}`);
+    const faceDot=(start:number)=>{
+      const [a,b,c]=Array.from(indices.subarray(start,start+3),vertex=>vertex%(surface.rows*surface.cols)*3);
+      const u=[0,1,2].map(k=>surface.p[b!+k]!-surface.p[a!+k]!);
+      const v=[0,1,2].map(k=>surface.p[c!+k]!-surface.p[a!+k]!);
+      return (u[1]!*v[2]!-u[2]!*v[1]!)*normal[0]!
+        +(u[2]!*v[0]!-u[0]!*v[2]!)*normal[1]!
+        +(u[0]!*v[1]!-u[1]!*v[0]!)*normal[2]!;
+    };
+    assert.ok(faceDot(col*12)>0,`outer front face at column ${col}`);
+    assert.ok(faceDot(col*12+6)<0,`inner front face at column ${col}`);
+  }
+});
 
 test("standing over closed boots and a sneaker: never into the shoe, no heel gap for straight and baggy, a break at the front", { timeout: 60_000 }, () => {
   for (const p of ["chelsea", "blockboot", "sneaker"] as ProgramId[]) {
