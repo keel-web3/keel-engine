@@ -78,3 +78,40 @@ export function auditGarmentCoverage(recipe: CoverageRecipe, input: CoverageAudi
   return { recipe: recipe.id, tested, open, edgeSkipped, counts, witnesses, minClearance: Number.isFinite(min) ? min : null,
     status: tested === 0 ? "no-coverage-samples" : Object.values(counts).some(Boolean) ? "fail" : "pass" } as const;
 }
+
+/** Analyze a garment's projected IDs. The reference contains only the
+ * outer fabric (green); skin (red) and another underlayer (blue) compete
+ * with the same fabric in the layered buffer. Fractional IDs are boundary
+ * evidence rather than a confirmed intrusion inside an opaque panel. */
+export function auditProjectedCoverage(
+  reference: Uint8Array, layered: Uint8Array, width: number, height: number,
+) {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width < 1 || height < 1 ||
+      reference.length !== width*height*4 || layered.length !== reference.length) {
+    throw new RangeError("Layer ID buffers must match the viewport");
+  }
+  let tested=0, visibleSkin=0, boundarySkin=0, visibleUnderlayer=0, boundaryUnderlayer=0;
+  let isolatedClothPixels=0, projectedPinholes=0;
+  const witnesses: {x:number; y:number; layer:"skin"|"underlayer"}[]=[];
+  const cloth=(i:number)=>reference[4*i+1]!>200;
+  for(let y=1;y<height-1;y++)for(let x=1;x<width-1;x++){
+    const i=y*width+x;
+    const cross=Number(cloth(i-1))+Number(cloth(i+1))+Number(cloth(i-width))+Number(cloth(i+width));
+    if(!cloth(i)){
+      if(cross===4 && (Number(cloth(i-width-1))+Number(cloth(i-width+1))+Number(cloth(i+width-1))+Number(cloth(i+width+1)))>=3)projectedPinholes++;
+      continue;
+    }
+    if(cross===0)isolatedClothPixels++;
+    const skin=layered[4*i]!, under=layered[4*i+2]!;
+    if((cross<4&&skin>100)||(skin>100&&skin<200))boundarySkin++;
+    if((cross<4&&under>100)||(under>100&&under<200))boundaryUnderlayer++;
+    if(cross<4)continue;
+    tested++;
+    if(skin>200)visibleSkin++;
+    if(under>200)visibleUnderlayer++;
+    if((skin>200||under>200)&&witnesses.length<24)witnesses.push({x,y:height-1-y,layer:skin>200?"skin":"underlayer"});
+  }
+  return {width,height,tested,visibleSkin,boundarySkin,visibleUnderlayer,boundaryUnderlayer,
+    isolatedClothPixels,projectedPinholes,witnesses,
+    status:tested===0?"no-coverage-pixels":visibleSkin||visibleUnderlayer?"fail":"pass"} as const;
+}
