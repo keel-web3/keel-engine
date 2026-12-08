@@ -386,7 +386,8 @@ export function buildOpen(last: Last, mb: MeshBuilder): OpenInfo {
   } else if (prog === "strappy") {
     // a toe band, a slim strap over the instep, an ankle ring with its buckle, a back strap up to it
     strapAcross(ballZ + 0.028 * (L / 0.25), 0.017, 0.5, false, 4);
-    strapAcross(zAt(0.5), 0.0085, -0.45);
+    // The cross-foot plane stays forward of the dorsum-to-ankle turn.
+    strapAcross(zAt(0.55), 0.0085, 0);
     const yR = 0.021;
     collar = ring(yR, 0.0085);
     collarY = yR;
