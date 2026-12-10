@@ -1,0 +1,127 @@
+// keel/character/custom: ONE fixed, hand-authored 1/1 character as KEEL codec data.
+//
+// A custom character is not generative: its recipe is authored once (characters/<slug>/spec.json), encoded once, and
+// the same bytes are the token's on-chain data, the gallery resolver's input and the game's character. The recipe
+// names everything the KEEL / SKYWAY character pipeline builds a person from, on top of one of the film's base rigs:
+//
+//   base      the base head and rig the face deforms ("him" / "her": SKYWAY's sculpted drivers)
+//   face      keel.character.face@1: age + the face fields as population z-scores (sparse: only what differs from 0)
+//   neck      keel.character@1 body.neck, z-scores (sparse)
+//   skin      the tone (linear albedo) and marks
+//   hair      keel.character@1 hair.style (the cut and its lengths) + hair.beard (the facial hair program)
+//   look      keel.character.look@1: facial-hair pigment, brows, eyes, lips, eyewear, headwear
+//   wardrobe  the top garment recipe (garment-recipes.ts TopRecipeId) and its colour / wear
+//   prop      a signature held prop, gripped through the hand IK
+//   idles     signature idles: picks (and weights) from the idle library
+//   mint      the mint art: pose, expression, scene and camera
+//
+// Bytes: [format][codec bits]. A later format adds fields as a new schema and keeps every older format decodable
+// (FORMATS below): old tokens never need re-minting.
+import { array, constant, decodeRaw, encodeRaw, enumOf, fixed, int, named, string, struct, tuple, uint, withDefault } from "@keel-engine/codec/runtime";
+import type { Infer } from "@keel-engine/codec/runtime";
+import { FACE_FIELDS, NECK_FIELDS } from "@keel-engine/entity/character-face";
+import { BEARDS, BEARD_TEXTURES, CUTS } from "@keel-engine/entity/character-hair";
+import { IDLE_FIDGETS } from "@keel-engine/entity/idles";
+
+// ------------------------------------------------------------------ vocabularies (append only: an index is a byte value)
+export const BASES = ["him", "her"] as const;
+export const TOPS = ["him-tee-crew", "him-tee-vneck", "him-tee-relaxed", "him-sweatshirt", "him-tank"] as const;
+export const HEADWEAR = ["none", "cap", "beanie", "fez"] as const;
+export const EYEWEAR = ["none", "him-round", "her-aviator"] as const;
+export const PROPS = ["none", "knife"] as const;
+export const PROP_VARIANTS = ["bread", "doner", "cleaver", "chef"] as const;
+/** the idle library: KEEL's fidgets, then the signature ones (added to the idle layers as characters need them) */
+export const IDLES = [...IDLE_FIDGETS, "prop-flourish", "hat-adjust", "wipe-hands", "shrug"] as const;
+export const MINT_POSES = ["stand", "prop-up"] as const;
+export const MINT_SCENES = ["studio", "kebab-shop"] as const;
+export const MINT_CAMERAS = ["three-quarter", "front"] as const;
+export const MINT_LIGHTS = ["studio", "shop-warm"] as const;
+
+// ------------------------------------------------------------------ codec pieces
+/** a z-score on a 0.05 grid, -3.2 .. 3.15 (7 bits) */
+const z = fixed(-3.2, 3.15, 0.05);
+/** a 0..1 dial in 1/32 steps (5 bits) */
+const u5 = fixed(0, 1, 1 / 32);
+/** a linear colour, stored as sqrt(linear) in 8 bits per channel (perceptually even) */
+const rgb = tuple([uint(8), uint(8), uint(8)]);
+/** metres 0 .. 0.6 in 0.5 mm (11 bits): hair and beard lengths */
+const len = fixed(0, 0.6, 0.0005);
+
+export const CharacterRecipeV1 = named("keel/character/custom", struct({
+  kind: constant("keel.character.custom"),
+  slug: string({ max: 32 }),
+  name: string({ max: 48 }),
+  base: enumOf(BASES, { capacity: 4 }),
+  face: struct({
+    age: uint(7),
+    z: array(tuple([enumOf(FACE_FIELDS, { capacity: 64 }), z]), { max: 63 }),
+    /** hooded / monolid are 0..1 amounts, not z-scores */
+    hooded: withDefault(u5, 0),
+    monolid: withDefault(u5, 0),
+  }),
+  neck: array(tuple([enumOf(NECK_FIELDS, { capacity: 16 }), z]), { max: 15 }),
+  skin: struct({
+    albedo: rgb,
+    stubble: fixed(0, 2, 1 / 16), pores: fixed(0, 2, 1 / 16), ageSpots: u5, flush: u5, freckles: u5,
+  }),
+  hair: struct({
+    cut: enumOf(CUTS, { capacity: 32 }),
+    length: tuple([len, len, len, len]),
+    recession: u5, density: fixed(0, 1.5, 1 / 32),
+    beard: struct({
+      kind: enumOf(BEARDS, { capacity: 32 }),
+      length: tuple([len, len, len]),
+      density: u5, sideburns: u5, cheekLine: u5, neckline: u5,
+      texture: enumOf(BEARD_TEXTURES), coarse: u5,
+    }),
+  }),
+  look: struct({
+    /** facial hair: root melanin (eu, pheo), grey share, per-strand jitter; and the moustache's darker share */
+    facial: struct({ eu: fixed(0, 4, 1 / 32), pheo: fixed(0, 2, 1 / 32), grey: u5, jitter: fixed(0, 0.6, 1 / 64), moustacheDark: u5 }),
+    brows: rgb, iris: rgb, iris2: rgb, lip: rgb, lipGloss: fixed(0, 4, 1 / 8),
+    eyewear: enumOf(EYEWEAR, { capacity: 16 }),
+    headwear: struct({ kind: enumOf(HEADWEAR, { capacity: 16 }), colour: rgb, tilt: int(6), back: uint(5), height: u5 }),
+  }),
+  wardrobe: struct({ top: enumOf(TOPS, { capacity: 32 }), colour: rgb, wear: u5 }),
+  prop: struct({ kind: enumOf(PROPS, { capacity: 16 }), variant: enumOf(PROP_VARIANTS, { capacity: 16 }), scale: fixed(0.5, 2, 1 / 32), handle: rgb, hand: enumOf(["right", "left"]) }),
+  idles: array(tuple([enumOf(IDLES, { capacity: 64 }), fixed(0, 4, 1 / 8)]), { max: 7 }),
+  mint: struct({
+    pose: enumOf(MINT_POSES, { capacity: 16 }),
+    scene: enumOf(MINT_SCENES, { capacity: 16 }),
+    camera: enumOf(MINT_CAMERAS, { capacity: 8 }),
+    light: enumOf(MINT_LIGHTS, { capacity: 8 }),
+    /** the held expression: brows up, eyes wide, mouth open, smile (-1 .. 1) */
+    expression: struct({ brows: fixed(-1, 1, 1 / 32), eyes: fixed(-1, 1, 1 / 32), mouthOpen: u5, smile: fixed(-1, 1, 1 / 32) }),
+    /** head turn / tilt / nod in degrees */
+    head: tuple([int(6), int(6), int(6)]),
+  }),
+}), { version: 1, doc: "A fixed, hand-authored 1/1 character: body, face, groom, look, wardrobe, signature prop and idles, mint pose and scene." });
+
+export type CharacterRecipe = Infer<typeof CharacterRecipeV1>;
+
+/** every format this decoder reads (append: a new format is a new schema; the old ones stay) */
+const FORMATS = { 1: CharacterRecipeV1 } as const;
+export const CURRENT_FORMAT = 1;
+
+export function encodeCharacter(r: CharacterRecipe): Uint8Array {
+  const body = encodeRaw(CharacterRecipeV1, r);
+  const out = new Uint8Array(body.length + 1);
+  out[0] = CURRENT_FORMAT;
+  out.set(body, 1);
+  return out;
+}
+export function decodeCharacter(bytes: Uint8Array): CharacterRecipe {
+  const schema = (FORMATS as Record<number, typeof CharacterRecipeV1>)[bytes[0]!];
+  if (!schema) throw new Error(`custom-character: unknown recipe format ${bytes[0]}`);
+  return decodeRaw(schema, bytes.subarray(1));
+}
+/** Is this a custom-character recipe (the gallery resolver's sniff): a known format byte that decodes cleanly. */
+export function isCharacterRecipe(bytes: Uint8Array): boolean {
+  try { return decodeCharacter(bytes).kind === "keel.character.custom"; } catch { return false; }
+}
+
+// ------------------------------------------------------------------ colour + value helpers
+export const toRgb8 = (c: readonly number[]): [number, number, number] => c.map((v) => Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.max(0, v)) * 255)))) as [number, number, number];
+export const fromRgb8 = (c: readonly number[]): [number, number, number] => c.map((v) => (v / 255) ** 2) as [number, number, number];
+export const toHex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+export const fromHex = (h: string) => Uint8Array.from((h.replace(/^0x/, "").match(/../g) ?? []).map((x) => parseInt(x, 16)));
