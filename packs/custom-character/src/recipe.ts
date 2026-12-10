@@ -21,7 +21,6 @@ import { array, constant, decodeRaw, encodeRaw, enumOf, fixed, int, named, strin
 import type { Infer } from "@keel-engine/codec/runtime";
 import { FACE_FIELDS, NECK_FIELDS } from "@keel-engine/entity/character-face";
 import { BEARDS, BEARD_TEXTURES, CUTS } from "@keel-engine/entity/character-hair";
-import { IDLE_FIDGETS } from "@keel-engine/entity/idles";
 
 // ------------------------------------------------------------------ vocabularies (append only: an index is a byte value)
 export const BASES = ["him", "her"] as const;
@@ -35,7 +34,11 @@ export const PROP_VARIANTS = ["bread", "doner", "cleaver", "chef"] as const;
 /** format 4's prop variants (formats 1-3 frozen on PROP_VARIANTS; append-only) */
 export const PROP_VARIANTS4 = [...PROP_VARIANTS, "bread-wavy"] as const;
 /** the idle library: KEEL's fidgets, then the signature ones (added to the idle layers as characters need them) */
-export const IDLES = [...IDLE_FIDGETS, "prop-flourish", "hat-adjust", "wipe-hands", "shrug"] as const;
+/** The idle fidgets as formats 1-3 froze them (entity/idles IDLE_FIDGETS before the idle performer appended face, neck,
+ *  smoke and regrip): the enum's order is part of the encoded recipe, so it is spelled out, never spread from a live list.
+ *  New fidgets go after "shrug" in a new format. */
+const IDLE_FIDGETS_V1 = ["hair", "glasses", "sleeve", "phone", "keys", "tap", "mirror"] as const;
+export const IDLES = [...IDLE_FIDGETS_V1, "prop-flourish", "hat-adjust", "wipe-hands", "shrug"] as const;
 export const MINT_POSES = ["stand", "prop-up"] as const;
 /** format 4's mint poses (formats 1-3 frozen on MINT_POSES; append-only) */
 export const MINT_POSES4 = [...MINT_POSES, "yell"] as const;
