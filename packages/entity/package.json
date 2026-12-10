@@ -46,7 +46,8 @@
     "./contact/frame-check": "./src/contact/frame-check.ts",
     "./parametric-body": "./src/parametric-body.ts",
     "./body-recipe": "./src/body-recipe.ts",
-    "./body-weights": "./src/body-weights.ts"
+    "./body-weights": "./src/body-weights.ts",
+    "./neck-chain": "./src/character-face/neck-chain.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
