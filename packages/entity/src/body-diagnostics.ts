@@ -189,6 +189,9 @@ export interface SeamDecl {
   readonly fill?: PartSelector;
   /** Red above this gap (m): the geometric gap along the axis, or the visible one if larger. Default 2 mm. */
   readonly maxGap?: number;
+  /** Red above this VISIBLE gap (m): what a camera sees through the seam from where nothing is in front (a seat, an arm). Default 2 mm, whatever maxGap is: a seam that
+   *  legitimately stands far apart along the axis (a cropped top over a high-rise waistband, maxGap raised) must still show no band of background or under-layer. */
+  readonly visibleMax?: number;
   /** Red above this side-on step between B's surface and A's where one becomes the other (m, 75th percentile over the
    *  bins). Unset = not checked (a neck into shoulders is a step by nature). */
   readonly maxStep?: number;
@@ -359,10 +362,11 @@ export function measureSeam(parts: readonly DiagPart[], landmarks: Readonly<Reco
   const withStep = bins.map((x, i) => ({ s: x.step, i })).filter(x => stepAt[x.i]).sort((a, b) => a.s - b.s);
   const pick = withStep[Math.floor(withStep.length * .75)];
   const stepMax = decl.maxStep !== undefined && pick ? pick.s : 0, stepAz = pick ? bins[pick.i]!.az : undefined, stepPoint = pick ? stepAt[pick.i] : undefined;
-  const lim = decl.maxGap ?? .002, stepLim = decl.maxStep ?? Infinity;
+  const lim = decl.maxGap ?? .002, visLim = decl.visibleMax ?? .002, stepLim = decl.maxStep ?? Infinity;
   // Judged by the geometry: the visible gap only says whether a camera could see it from where nothing is in front.
   const gap = Math.max(Number.isFinite(maxGap) ? maxGap : -Infinity, visibleGap);
-  const status = gap > lim || open > BINS / 3 || stepMax > stepLim ? "red" : (stepMax > stepLim * .6 || open > 0) ? "amber" : "ok";
+  const geo = Number.isFinite(maxGap) ? maxGap : -Infinity;
+  const status = geo > lim || visibleGap > visLim || open > BINS / 3 || stepMax > stepLim ? "red" : (stepMax > stepLim * .6 || open > 0) ? "amber" : "ok";
   return { id: decl.id, a: decl.a, b: decl.b, maxGap: Number.isFinite(maxGap) ? maxGap : NaN, visibleGap, gap, open, worst, status, bins, center, axis: u, step: stepMax, stepAz, stepPoint };
 }
 

@@ -57,7 +57,7 @@ export const SURFACE_CLASSES: FrozenClassTable = defineClassTable({
     { id: "skin.thigh", compress: .020, halfPressure: 2400, unverified: ["compress", "halfPressure"], note: "seated posterior-thigh tissue; sources above" },
     // garments (a body proxy under a garment takes the outer garment's class)
     { id: "fabric", kind: "cloth", thickness: .001, compress: .001, halfPressure: 20000, stiffness: .2, priority: 30, friction: { static: .55, kinetic: .4 }, settle: drape(.05, 0) },
-    { id: "fabric.denim", thickness: .0012, friction: { static: .6, kinetic: .45 } },
+    { id: "fabric.denim", thickness: .0012, friction: { static: .6, kinetic: .45 }, note: "thickness: Juciene, Dobilaite, Kazlauskaite, Influence of Industrial Washing on Denim Properties, Materials Science (Medziagotyra) 12(4), 2006, Table 3: 1/2-twill denim, 371 g/m2, 1.20 mm unwashed (FAST, 1.96 Pa); 1.12 to 1.35 mm washed (410-423 g/m2). Friction is a first estimate." },
     { id: "fabric.leather", thickness: .001, compress: .0005, friction: { static: .5, kinetic: .35 }, settle: drape(.04, .0005) },
     { id: "fabric.cotton", thickness: .0006 },
     { id: "fabric.knit", thickness: .0015, compress: .0015, friction: { static: .65, kinetic: .5 } },
