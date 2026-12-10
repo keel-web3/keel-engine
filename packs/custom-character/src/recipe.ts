@@ -135,6 +135,8 @@ export const EXT_KEYS = [
   /** headwear: how deep the rim sits below the skull's top along its axis (m; 0 = the crown-derived default), and a
    *  diameter scale over the fitted rim (fraction) */
   "hatPerch", "hatDiameter",
+  /** a male chest's slight soft fullness (0 .. 1) */
+  "chestSoft",
 ] as const;
 export type ExtKey = (typeof EXT_KEYS)[number];
 
