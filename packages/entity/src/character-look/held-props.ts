@@ -74,7 +74,7 @@ export const HELD_PROPS: readonly HeldProp[] = [
   // (appended 2026-12-10: a household bread knife, ref Kebab Guy: a 21 cm blade with 13 big wavy scallops and a rounded
   // tip, brushed steel, a short bolster and a slim black riveted slab handle; the hand right behind the bolster)
   { id: "knife-bread-wavy", kind: "knife", variant: "bread-wavy", finish: { blade: "brushed", handle: "polymer" }, pose: BESIDE_CHEEK_LOW,
-    shape: { L: 0.21, w0: 0.03, w1: 0.028, tip: 0, round: true, serr: { pitch: 0.0158, depth: 0.0026, wave: true }, curve: 0, handle: 0.112, bolster: 0.008, rivets: 3, slab: 0.62 },
+    shape: { L: 0.21, w0: 0.036, w1: 0.034, tip: 0, round: true, serr: { pitch: 0.0158, depth: 0.0032, wave: true }, curve: 0, handle: 0.112, bolster: 0.008, rivets: 3, slab: 0.62 },
     grip: KNIFE_GRIP(0.112, 0.0105, 0.012, "along") },
 ];
 
