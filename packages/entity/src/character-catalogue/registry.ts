@@ -203,7 +203,7 @@ export function createCatalogue(packs: readonly Pack[], opts: CatalogueOptions =
     }
     for (const g of pack.generators ?? []) gens.push(g);
   }
-  for (const p of prims) for (const al of p.allowed ?? []) if (!primBy.has(al.path)) problems.push(`primitive ${p.id}: allowed names no primitive ${al.path}`);
+  for (const p of prims) for (const al of p.allowed ?? []) for (const q of [al.path, ...(al.unless ? [al.unless.path] : [])]) if (!primBy.has(q)) problems.push(`primitive ${p.id}: allowed names no primitive ${q}`);
   const pops: Population[] = [], popBy = new Map<string, Population>();
   for (const pack of packs) for (const pop of pack.populations ?? []) {
     if (popBy.has(pop.id)) { problems.push(`population ${pop.id}: registered twice (${pack.id})`); continue; }
@@ -429,7 +429,8 @@ export function createCatalogue(packs: readonly Pack[], opts: CatalogueOptions =
       if (bad && p.flag) issues.push({ level: p.flag.level === "red" ? "error" : "amber", where: path, message: `${bad} [${p.flag.level} flag, ${p.flag.owner}: ${p.flag.issue}]` });
       else if (bad) issues.push({ level: sources.get(path)?.kind === "generator" && p.tier === "detail" ? "warn" : "error", where: path, message: bad });
       for (const a of p.allowed ?? []) {
-        const on = values.get(a.path);
+        const on = values.get(a.path), un = a.unless ? values.get(a.unless.path) : undefined;
+        if (un !== undefined && a.unless!.in.some((x) => same(x, un))) continue;
         if (on !== undefined && a.in.some((x) => same(x, on)) && !a.values.some((x) => same(x, v))) issues.push({ level: "error", where: path, message: `${JSON.stringify(v)} is not legal when ${a.path} is ${JSON.stringify(on)} (allowed: ${a.values.map((x) => JSON.stringify(x)).join(", ")})` });
       }
     }
