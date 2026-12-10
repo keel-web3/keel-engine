@@ -21,13 +21,20 @@ export interface CharacterSpec {
       length?: { chin: number; cheek: number; moustache: number };
       density?: number; sideburns?: number; cheekLine?: number; neckline?: number;
       texture?: CharacterRecipe["hair"]["beard"]["texture"]; coarse?: number;
+      /** grey share by zone (format 2; absent: look.facial.grey everywhere, the moustache by moustacheDark) and the
+       *  cheek line's crispness */
+      grey?: { moustache?: number; chin?: number; cheek?: number }; edge?: number;
     };
   };
   look: {
     facial: { eu: number; pheo: number; grey: number; jitter?: number; moustacheDark?: number };
     brows: RGB; iris: RGB; iris2?: RGB; lip: RGB; lipGloss?: number;
     eyewear?: CharacterRecipe["look"]["eyewear"];
-    headwear?: { kind: CharacterRecipe["look"]["headwear"]["kind"]; colour?: RGB; tilt?: number; back?: number; height?: number };
+    headwear?: { kind: CharacterRecipe["look"]["headwear"]["kind"]; colour?: RGB; tilt?: number; back?: number; height?: number;
+      /** the crown's height (m) and its top's radius over the rim's (format 2) */
+      crown?: number; top?: number };
+    /** brow fill (0 default sparse .. 2 solid) and hair thickness (format 2) */
+    browGroom?: { density?: number; hair?: number };
   };
   wardrobe: { top: CharacterRecipe["wardrobe"]["top"]; colour?: RGB; wear?: number };
   prop?: { kind: CharacterRecipe["prop"]["kind"]; variant?: CharacterRecipe["prop"]["variant"]; scale?: number; handle?: RGB; hand?: "right" | "left" };
@@ -80,6 +87,14 @@ export function specToRecipe(s: CharacterSpec): CharacterRecipe {
       pose: M.pose ?? "stand", scene: M.scene ?? "studio", camera: M.camera ?? "three-quarter", light: M.light ?? "studio",
       expression: { brows: sg(M.expression?.brows), eyes: sg(M.expression?.eyes), mouthOpen: u5(M.expression?.mouthOpen), smile: sg(M.expression?.smile) },
       head: [M.head?.turn ?? 0, M.head?.tilt ?? 0, M.head?.nod ?? 0].map((v) => Math.max(-32, Math.min(31, Math.round(v)))) as [number, number, number],
+    },
+    detail: {
+      headwear: { crown: Q(hw.crown ?? 0.085 + 0.06 * (hw.height ?? 0.5), 0.0025, 0.04, 0.2), top: Q(hw.top, 1 / 64, 0.5, 1, 0.8) },
+      beard: {
+        grey: [u5(B.grey?.moustache ?? L.facial.grey * (1 - (L.facial.moustacheDark ?? 0))), u5(B.grey?.chin ?? L.facial.grey), u5(B.grey?.cheek ?? L.facial.grey)],
+        edge: u5(B.edge, 0.5),
+      },
+      brows: { density: Q(L.browGroom?.density, 1 / 32, 0, 2), hair: Q(L.browGroom?.hair, 1 / 32, 0.5, 2, 1) },
     },
   };
 }

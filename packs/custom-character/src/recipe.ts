@@ -47,7 +47,7 @@ const rgb = tuple([uint(8), uint(8), uint(8)]);
 /** metres 0 .. 0.6 in 0.5 mm (11 bits): hair and beard lengths */
 const len = fixed(0, 0.6, 0.0005);
 
-export const CharacterRecipeV1 = named("keel/character/custom", struct({
+const V1_FIELDS = {
   kind: constant("keel.character.custom"),
   slug: string({ max: 32 }),
   name: string({ max: 48 }),
@@ -95,25 +95,69 @@ export const CharacterRecipeV1 = named("keel/character/custom", struct({
     /** head turn / tilt / nod in degrees */
     head: tuple([int(6), int(6), int(6)]),
   }),
-}), { version: 1, doc: "A fixed, hand-authored 1/1 character: body, face, groom, look, wardrobe, signature prop and idles, mint pose and scene." });
+};
 
-export type CharacterRecipe = Infer<typeof CharacterRecipeV1>;
+/** Format 1 (frozen: its bytes must decode forever). */
+export const CharacterRecipeV1 = named("keel/character/custom", struct(V1_FIELDS), { version: 1, doc: "A fixed, hand-authored 1/1 character: body, face, groom, look, wardrobe, signature prop and idles, mint pose and scene." });
+
+/** Format 2: format 1 plus `detail`, the finer controls the likeness rounds needed (every future 1/1 uses them). */
+export const CharacterRecipeV2 = named("keel/character/custom", struct({
+  ...V1_FIELDS,
+  detail: struct({
+    /** headwear proportions: the crown's height (m) and the top's radius over the rim's (a fez 0.95, a flower pot 0.7) */
+    headwear: struct({ crown: fixed(0.04, 0.2, 0.0025), top: fixed(0.5, 1, 1 / 64) }),
+    /** the beard by zone: grey share in the moustache, chin and cheeks; the cheek line's crispness (0 feathered .. 1 a
+     *  trimmed edge) */
+    beard: struct({ grey: tuple([u5, u5, u5]), edge: u5 }),
+    /** the brows' fill (0 the renderer's default sparse hairs .. 2 a solid groomed brow) and the hairs' thickness */
+    brows: struct({ density: fixed(0, 2, 1 / 32), hair: fixed(0.5, 2, 1 / 32) }),
+  }),
+}), { version: 2, doc: "A fixed, hand-authored 1/1 character (format 1 + headwear proportions, beard zones, brow density)." });
+
+export type CharacterRecipeV1Data = Infer<typeof CharacterRecipeV1>;
+export type CharacterRecipe = Infer<typeof CharacterRecipeV2>;
+
+/** Format 1 read as format 2: the detail its fields imply (the fez's crown from `height`, the moustache's darker
+ *  share from `moustacheDark`, the renderer's default brows). */
+export function upgradeV1(r: CharacterRecipeV1Data): CharacterRecipe {
+  const g = r.look.facial.grey;
+  const q = (v: number, step: number) => Math.round(v / step) * step;
+  return {
+    ...r,
+    detail: {
+      headwear: { crown: q(0.085 + 0.06 * r.look.headwear.height, 0.0025), top: q(0.8, 1 / 64) },
+      beard: { grey: [q(g * (1 - r.look.facial.moustacheDark), 1 / 32), g, g], edge: 0.5 },
+      brows: { density: 0, hair: 1 },
+    },
+  };
+}
 
 /** every format this decoder reads (append: a new format is a new schema; the old ones stay) */
-const FORMATS = { 1: CharacterRecipeV1 } as const;
-export const CURRENT_FORMAT = 1;
+const FORMATS: Record<number, (b: Uint8Array) => CharacterRecipe> = {
+  1: (b) => upgradeV1(decodeRaw(CharacterRecipeV1, b)),
+  2: (b) => decodeRaw(CharacterRecipeV2, b),
+};
+export const CURRENT_FORMAT = 2;
 
 export function encodeCharacter(r: CharacterRecipe): Uint8Array {
-  const body = encodeRaw(CharacterRecipeV1, r);
+  const body = encodeRaw(CharacterRecipeV2, r);
   const out = new Uint8Array(body.length + 1);
   out[0] = CURRENT_FORMAT;
   out.set(body, 1);
   return out;
 }
+/** Format 1 bytes (kept for the compatibility tests and any tool that must write the old format). */
+export function encodeCharacterV1(r: CharacterRecipeV1Data): Uint8Array {
+  const body = encodeRaw(CharacterRecipeV1, r);
+  const out = new Uint8Array(body.length + 1);
+  out[0] = 1;
+  out.set(body, 1);
+  return out;
+}
 export function decodeCharacter(bytes: Uint8Array): CharacterRecipe {
-  const schema = (FORMATS as Record<number, typeof CharacterRecipeV1>)[bytes[0]!];
-  if (!schema) throw new Error(`custom-character: unknown recipe format ${bytes[0]}`);
-  return decodeRaw(schema, bytes.subarray(1));
+  const read = FORMATS[bytes[0]!];
+  if (!read) throw new Error(`custom-character: unknown recipe format ${bytes[0]}`);
+  return read(bytes.subarray(1));
 }
 /** Is this a custom-character recipe (the gallery resolver's sniff): a known format byte that decodes cleanly. */
 export function isCharacterRecipe(bytes: Uint8Array): boolean {

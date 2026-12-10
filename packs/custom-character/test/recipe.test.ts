@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { schemaId } from "@keel-engine/codec/runtime";
-import { CharacterRecipeV1, decodeCharacter, encodeCharacter, fromHex, isCharacterRecipe, specToRecipe, toHex, type CharacterSpec } from "../src/index.ts";
+import { CharacterRecipeV1, CharacterRecipeV2, decodeCharacter, encodeCharacter, encodeCharacterV1, fromHex, isCharacterRecipe, specToRecipe, toHex, upgradeV1, type CharacterSpec } from "../src/index.ts";
 
 const SPEC = process.env.CHARACTER_SPEC;
 const minimal: CharacterSpec = {
@@ -35,7 +35,20 @@ test("the sniff refuses foreign bytes and unknown formats", () => {
   assert.throws(() => decodeCharacter(b), /format/);
 });
 
-test("the schema id is stable for format 1 (any change must be a new format)", () => {
-  assert.equal(schemaId(CharacterRecipeV1), process.env.CHARACTER_SCHEMA_ID ?? schemaId(CharacterRecipeV1));
-  assert.match(schemaId(CharacterRecipeV1), /^[0-9a-f]+$/);
+test("format 1 is frozen: its schema id is pinned", () => {
+  assert.equal(schemaId(CharacterRecipeV1), "b72ef9730716d7e0403a4e652e65805079c251905309a26f7cbf6b1d5f48290a");
+  assert.match(schemaId(CharacterRecipeV2), /^[0-9a-f]+$/);
+  assert.notEqual(schemaId(CharacterRecipeV2), schemaId(CharacterRecipeV1));
+});
+
+test("format 1 bytes still decode, upgraded to the current recipe", () => {
+  const { detail: _d, ...v1 } = specToRecipe(minimal);
+  const b1 = encodeCharacterV1(v1);
+  assert.equal(b1[0], 1);
+  assert.ok(isCharacterRecipe(b1));
+  assert.deepEqual(decodeCharacter(b1), upgradeV1(v1));
+  // and re-encoded it is format 2, which round-trips
+  const b2 = encodeCharacter(decodeCharacter(b1));
+  assert.equal(b2[0], 2);
+  assert.deepEqual(decodeCharacter(b2), decodeCharacter(b1));
 });
