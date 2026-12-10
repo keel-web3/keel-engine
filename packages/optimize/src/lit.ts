@@ -12,6 +12,7 @@ import { coveredTriangles, compactIndex, type ClassifyOptions } from "./occlusio
 import { bestKernel } from "./occlusion-wasm.ts";
 import { planMerges, mergeArrays, type FlatGeometry, type MergePart } from "./merge.ts";
 import { createSceneCache } from "./cache.ts";
+import { createViewTiers, type CameraClass, type ObjectRole, type TierPolicy, type TierState } from "./tiers.ts";
 
 type AnyMesh = Mesh & { geometry: Geometry; material: any; isInstances?: boolean; isSkinnedMesh?: boolean; raycast: (...a: any[]) => void };
 
@@ -113,17 +114,29 @@ export function restoreCoveredLayers(root: Node): void {
   });
 }
 
-interface Group { merged: AnyMesh; sources: { m: AnyMesh; mat: unknown; mx: Float32Array; mask: number; parent: Node }[] }
+interface WatchedNode { node: Node; mx: Float32Array }
+interface Group { merged: AnyMesh; sources: { m: AnyMesh; mat: unknown; mask: number; parent: Node }[]; watched: WatchedNode[] }
 
 const defaultHook = Node.prototype.onBeforeRender;
 
-/** Exact static merges with per-frame verification. */
+/** Mark a subtree as dynamic so createStaticMerger never merges it or its descendants. */
+export function markDynamic(node: Node): void {
+  (node.userData as any).keelDynamic = true;
+}
+
+export interface StaticMergeOptions {
+  /** Also bake static child/mesh transforms relative to `root` even when the material is not tagged `keelBakeTransforms`. */
+  bakeTransforms?: boolean;
+}
+
+/** Exact static merges (plus transform-baked static merges where opted in or shading is world-space) with per-frame verification. */
 export function createStaticMerger() {
   const groups: Group[] = [];
   const reasons: Record<string, number> = {};
   let undone = 0;
   const layout = (g: Geometry) => Object.entries((g as any).attributes as Record<string, Attribute>).map(([n, a]) => `${n}${a.itemSize}${a.normalized ? "n" : ""}`).sort().join(",") + (g.getIndex() ? ":i" : ":n");
-  const ok = (m: AnyMesh) => !m.isInstances && !m.isSkinnedMesh && !m.name && !(m.userData as any).keelMerged && m.visible && m.layers.mask !== 0
+  const ok = (m: AnyMesh, underDynamic: boolean) => !underDynamic && !m.isInstances && !m.isSkinnedMesh && !m.name && !(m.userData as any).keelMerged
+    && !(m.userData as any).keelDynamic && m.visible && m.layers.mask !== 0
     && m.onBeforeRender === defaultHook && (m as any).onAfterRender === (Node.prototype as any).onAfterRender
     && !Array.isArray(m.material) && m.geometry.groups.length === 0 && Object.keys(m.geometry.morphAttributes).length === 0
     && m.geometry.drawRange.start === 0 && m.geometry.drawRange.count === Infinity && !!m.geometry.getAttribute("position")
@@ -138,43 +151,80 @@ export function createStaticMerger() {
   };
   return {
     /** Merge what can be merged under root (call once per generated car/set; idempotent). */
-    merge(root: Node): { before: number; after: number; groups: number } {
-      const meshes: AnyMesh[] = [];
-      root.traverse((o) => { if (isMesh(o)) meshes.push(o); });
+    merge(root: Node, opts: StaticMergeOptions = {}): { before: number; after: number; groups: number } {
+      root.updateWorldMatrix(true, true);
+      const invRoot = new Matrix4().copy(root.matrixWorld).invert();
+      const entries: { m: AnyMesh; dynamic: boolean; ancestors: Node[] }[] = [];
+      const walk = (o: Node, dyn: boolean, chain: Node[]) => {
+        const d = dyn || !!(o.userData as any)?.keelDynamic;
+        if (isMesh(o)) entries.push({ m: o, dynamic: d, ancestors: chain });
+        const nextChain = o === root ? chain : [...chain, o];
+        for (const c of (o as any).children as Node[] ?? []) walk(c, d, nextChain);
+      };
+      walk(root, false, []);
+      const meshes = entries.map((e) => e.m);
       const ids = new Map<unknown, number>();
       const idOf = (x: unknown) => { let v = ids.get(x); if (v === undefined) ids.set(x, (v = ids.size)); return v; };
-      const parts: MergePart[] = meshes.map((m, id) => ({
-        id, mergeable: ok(m),
-        key: [idOf(m.parent), idOf(m.material), Array.from(m.matrix.elements, (v) => v.toFixed(6)).join(","), layout(m.geometry),
-          m.renderOrder, m.castShadow ? 1 : 0, (m as any).receiveShadow ? 1 : 0, m.frustumCulled ? 1 : 0, m.layers.mask, m.matrixAutoUpdate ? 1 : 0].join("|"),
-      }));
+      const bakedFlag = new Array<boolean>(meshes.length).fill(false);
+      const parts: MergePart[] = entries.map(({ m, dynamic, ancestors }, id) => {
+        const can = ok(m, dynamic);
+        const wantBake = can && (!!opts.bakeTransforms || !!(m.material?.userData as any)?.keelBakeTransforms)
+          && ancestors.every((a) => !a.name && !(a.userData as any)?.keelDynamic && a.visible);
+        if (wantBake) {
+          bakedFlag[id] = true;
+          return {
+            id, mergeable: true,
+            key: ["bake", idOf(root), idOf(m.material), layout(m.geometry),
+              m.renderOrder, m.castShadow ? 1 : 0, (m as any).receiveShadow ? 1 : 0, m.frustumCulled ? 1 : 0, m.layers.mask, m.matrixAutoUpdate ? 1 : 0].join("|"),
+          };
+        }
+        return {
+          id, mergeable: can,
+          key: ["exact", idOf(m.parent), idOf(m.material), Array.from(m.matrix.elements, (v) => v.toFixed(6)).join(","), layout(m.geometry),
+            m.renderOrder, m.castShadow ? 1 : 0, (m as any).receiveShadow ? 1 : 0, m.frustumCulled ? 1 : 0, m.layers.mask, m.matrixAutoUpdate ? 1 : 0].join("|"),
+        };
+      });
       const plan = planMerges(parts);
       for (const ids0 of plan) {
-        const src = ids0.map((i) => meshes[i]!);
+        const isBaked = bakedFlag[ids0[0]!]!;
+        const srcEntries = ids0.map((i) => entries[i]!);
+        const src = srcEntries.map((e) => e.m);
         const flat: FlatGeometry[] = src.map((m) => ({
           attributes: Object.fromEntries(Object.entries((m.geometry as any).attributes as Record<string, Attribute>).map(([n, a]) => [n, { array: a.array as ArrayLike<number>, itemSize: a.itemSize, normalized: a.normalized }])),
           index: m.geometry.getIndex()?.array as ArrayLike<number> | null ?? null,
           vertexCount: m.geometry.getAttribute("position")!.count,
         }));
-        const r = mergeArrays(flat);
+        const rels = isBaked ? src.map((m) => new Matrix4().multiplyMatrices(invRoot, m.matrixWorld).elements) : undefined;
+        const r = mergeArrays(flat, rels);
         const g = new Geometry();
         for (const [n, a] of Object.entries(r.attributes)) g.setAttribute(n, new Attribute(a.array, a.itemSize, a.normalized));
         g.setIndex(new Attribute(r.index, 1));
         g.computeBoundingSphere(); g.computeBoundingBox();
         const first = src[0]!;
         const merged = new Mesh(g, first.material) as AnyMesh;
-        merged.matrixAutoUpdate = first.matrixAutoUpdate;
-        merged.position.copy(first.position); merged.quaternion.copy(first.quaternion); merged.scale.copy(first.scale);
-        merged.matrix.copy(first.matrix);
+        if (isBaked) {
+          merged.matrixAutoUpdate = false;
+          merged.matrix.identity();
+        } else {
+          merged.matrixAutoUpdate = first.matrixAutoUpdate;
+          merged.position.copy(first.position); merged.quaternion.copy(first.quaternion); merged.scale.copy(first.scale);
+          merged.matrix.copy(first.matrix);
+        }
         merged.renderOrder = first.renderOrder; merged.castShadow = first.castShadow; (merged as any).receiveShadow = (first as any).receiveShadow;
         merged.frustumCulled = first.frustumCulled; merged.layers.mask = first.layers.mask;
         (merged.userData as any).keelMerged = { parts: src.length };
-        const sources = src.map((m) => ({ m, mat: m.material, mx: Float32Array.from(m.matrix.elements), mask: m.layers.mask, parent: m.parent! }));
+        const seenWatch = new Set<Node>();
+        const watched: WatchedNode[] = [];
+        for (const e of srcEntries) {
+          if (!seenWatch.has(e.m)) { seenWatch.add(e.m); watched.push({ node: e.m, mx: Float32Array.from(e.m.matrix.elements) }); }
+          if (isBaked) for (const a of e.ancestors) if (!seenWatch.has(a)) { seenWatch.add(a); watched.push({ node: a, mx: Float32Array.from(a.matrix.elements) }); }
+        }
+        const sources = src.map((m) => ({ m, mat: m.material, mask: m.layers.mask, parent: m.parent! }));
         // picking still lands on the original parts: the merged draw delegates its raycast to them
         merged.raycast = (rc: any, hits: any[]) => { for (const s of sources) { const k = s.m.layers.mask; s.m.layers.mask = s.mask; try { s.m.raycast(rc, hits); } finally { s.m.layers.mask = k; } } };
-        first.parent!.add(merged);
+        (isBaked ? root : first.parent!).add(merged);
         for (const s of sources) s.m.layers.mask = 0;   // (out of every view; still in the graph, still raycast through the merge)
-        groups.push({ merged, sources });
+        groups.push({ merged, sources, watched });
       }
       return { before: meshes.length, after: meshes.length - plan.reduce((s, l) => s + l.length - 1, 0), groups: plan.length };
     },
@@ -191,8 +241,13 @@ export function createStaticMerger() {
           // (a layer change on a source is its new intended mask, e.g. a shadow system enabling its caster layer: the
           // merged draw takes it, the source stays out of every view)
           if (m.layers.mask !== 0) { s.mask = m.layers.mask; m.layers.mask = 0; }
-          const e = m.matrix.elements;
-          for (let k = 0; k < 16; k++) if (e[k] !== s.mx[k]) { bad = "matrix"; break; }
+        }
+        if (!bad) {
+          for (const w of g.watched) {
+            const e = w.node.matrix.elements;
+            for (let k = 0; k < 16; k++) if (e[k] !== w.mx[k]) { bad = "matrix"; break; }
+            if (bad) break;
+          }
         }
         if (!bad) { const k = g.sources[0]!.mask; if (g.sources.some((x) => x.mask !== k)) bad = "layers"; else if (g.merged.layers.mask !== k) g.merged.layers.mask = k; }
         if (bad) { reasons[bad] = (reasons[bad] ?? 0) + 1; undo(g); groups.splice(i, 1); }
@@ -216,4 +271,85 @@ export type StaticMerger = ReturnType<typeof createStaticMerger>;
 export function viewFloor(camera: Camera, px: number): void {
   const u = camera.userData as any;
   u.viewCull = { ...(u.viewCull ?? {}), minScreenPx: px };
+}
+
+export interface ShadowBudgetOptions {
+  /** Minimum world-space bounding sphere radius (m) to cast a shadow; skips tiny eye/jewellery/interior pieces. Default 0.06 */
+  minRadius?: number;
+  /** Maximum casters kept (largest first); default Infinity */
+  maxCasters?: number;
+  /** Skip meshes with castShadow === false when true (for Three-style lights); SKYWAY uses layer-only casting. Default false */
+  requireCastShadow?: boolean;
+  /** Optional predicate to exclude specific meshes. */
+  exclude?: (m: Mesh) => boolean;
+}
+
+/** Enable `shadowLayer` only on meshes meeting the shadow-caster budget (world radius & maxCasters). */
+export function applyShadowBudget(root: Node, shadowLayer: number, opts: ShadowBudgetOptions = {}): { total: number; casters: number } {
+  root.updateWorldMatrix(true, true);
+  const minR = opts.minRadius ?? 0.06, maxC = opts.maxCasters ?? Infinity, reqCast = !!opts.requireCastShadow;
+  const cand: { m: AnyMesh; r: number }[] = [];
+  let total = 0;
+  root.traverse((o) => {
+    if (!isMesh(o) || !o.visible || o.layers.mask === 0) return;
+    total++;
+    o.layers.disable(shadowLayer);
+    if ((reqCast && !o.castShadow) || (o.userData as any)?.keelNoShadow || opts.exclude?.(o)) return;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const rLocal = o.geometry.boundingSphere?.radius ?? 0;
+    const e = o.matrixWorld.elements;
+    const sx = Math.hypot(e[0]!, e[1]!, e[2]!), sy = Math.hypot(e[4]!, e[5]!, e[6]!), sz = Math.hypot(e[8]!, e[9]!, e[10]!);
+    const r = rLocal * Math.max(sx, sy, sz);
+    if (r >= minR) cand.push({ m: o, r });
+  });
+  cand.sort((a, b) => b.r - a.r);
+  const n = Math.min(cand.length, maxC);
+  for (let i = 0; i < n; i++) cand[i]!.m.layers.enable(shadowLayer);
+  return { total, casters: n };
+}
+
+export interface TierNodes { hero?: Node; mid?: Node; far?: Node }
+
+/** Manage live hero/mid/far LOD subtrees from `@keel-engine/optimize` ViewTiers (hysteresis + dwell + fade). */
+export function createTierSwitcher(policy: TierPolicy = {}) {
+  const tiers = createViewTiers(policy);
+  return {
+    update(key: string, nodes: TierNodes, px: number, dt: number, camera: CameraClass = "free", role: ObjectRole = "character"): TierState {
+      const s = tiers.update(key, px, dt, camera, role);
+      const want = s.fading ? s.fading.to : s.tier;
+      const showHero = s.tier === "hero" || (!!s.fading && want === "hero");
+      const showMid = s.tier === "mid" || (!!s.fading && want === "mid");
+      const showFar = s.tier === "far" || (!!s.fading && want === "far");
+      if (nodes.hero) nodes.hero.visible = showHero && (nodes.hero !== nodes.mid || showMid);
+      if (nodes.mid && nodes.mid !== nodes.hero) nodes.mid.visible = showMid || (!nodes.hero && showHero) || (!nodes.far && showFar);
+      if (nodes.far && nodes.far !== nodes.mid) nodes.far.visible = showFar || (!nodes.mid && !nodes.hero);
+      return s;
+    },
+    forget(key: string) { tiers.forget(key); },
+    reset() { tiers.reset(); },
+  };
+}
+
+/** Combine multiple sibling static meshes with the same material/layout (or culled garment stack) into one Mesh. */
+export function fuseMeshes(meshes: readonly Mesh[], material: any, root?: Node): Mesh | null {
+  if (meshes.length === 0) return null;
+  if (root) root.updateWorldMatrix(true, true);
+  const invRoot = root ? new Matrix4().copy(root.matrixWorld).invert() : null;
+  const flat: FlatGeometry[] = [];
+  const rels: Float32Array[] = [];
+  for (const m of meshes) {
+    const g = m.geometry;
+    flat.push({
+      attributes: Object.fromEntries(Object.entries((g as any).attributes as Record<string, Attribute>).map(([n, a]) => [n, { array: a.array as ArrayLike<number>, itemSize: a.itemSize, normalized: a.normalized }])),
+      index: g.getIndex()?.array as ArrayLike<number> | null ?? null,
+      vertexCount: g.getAttribute("position")!.count,
+    });
+    if (invRoot) rels.push(Float32Array.from(new Matrix4().multiplyMatrices(invRoot, m.matrixWorld).elements));
+  }
+  const merged = mergeArrays(flat, invRoot ? rels : undefined);
+  const g = new Geometry();
+  for (const [n, a] of Object.entries(merged.attributes)) g.setAttribute(n, new Attribute(a.array, a.itemSize, a.normalized));
+  g.setIndex(new Attribute(merged.index, 1));
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  return new Mesh(g, material);
 }
