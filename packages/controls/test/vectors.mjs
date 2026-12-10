@@ -6,12 +6,12 @@ export default await engineVectors(import.meta.url, [
   {
     name: "the export surface is intact",
     run: async (api) => { const names = surface(api); return { count: names.length, digest: await digest(names) }; },
-    expect: {"count":28,"digest":"282337ee8db1132a2062bcb94c8b48392e9de3d31183c000f85186ef5aa55991"},
+    expect: {"count":31,"digest":"c96ceae1ca4be94d7c2e23a449189dadf389bf03c927e4a1ce828587d708b173"},
   },
   {
     name: "its tables and constants are intact",
     run: (api) => dataDigest(api),
-    expect: "a5b96ffc270d386417feb199fc827ab6fb180c6e264f4710366c116b84c0997b",
+    expect: "2e91ac250301b95de80ced72ed4e5f1f1a7509cd8a75bdd18cba707841d48edb",
   },
   {
     name: "an iPad asking for the desktop site is still a tablet, and a DualSense shows Cross",

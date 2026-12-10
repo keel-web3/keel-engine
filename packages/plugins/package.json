@@ -5,6 +5,8 @@
   "type": "module",
   "description": "Explicit local KEEL tooling plugin registry.",
   "exports": {
-    "./registry": "./src/registry.mjs"
+    "./registry": "./src/registry.mjs",
+    "./world-api": "./src/world-api.mjs",
+    "./world-client": "./src/world-client.mjs"
   }
 }

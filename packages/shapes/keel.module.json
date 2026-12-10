@@ -1,0 +1,16 @@
+{
+  "protocol": "keel-module-manifest@1",
+  "name": "keel-engine-shapes",
+  "version": "0.1.0",
+  "description": "Every primitive shape, defined once: named parameters, a signed distance, triangles at any detail, low-poly facets with points to move, and solids for the bake mesh, physics and voxels. Booleans over placed parts.",
+  "entry": "keel/entry.ts",
+  "license": "MIT",
+  "sourceRepository": {
+    "url": "https://github.com/keel-web3/keel-engine",
+    "revision": "replace-with-a-commit-hash",
+    "path": "packages/shapes"
+  },
+  "build": {
+    "format": "iife"
+  }
+}

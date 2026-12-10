@@ -11,7 +11,7 @@ export default await engineVectors(import.meta.url, [
   {
     name: "its tables and constants are intact",
     run: (api) => dataDigest(api),
-    expect: "86e81ea1aef2fe486c01363a8d04eaeba808b49fb76073b268d3466734bbe65a",
+    expect: "aef85d131202307d6adcc3a7e88f16c6c6da2e96bf09b9256ca599e7a675b513",
   },
   {
     name: "a bevelled slab is built the same everywhere",

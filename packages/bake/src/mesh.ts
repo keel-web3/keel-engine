@@ -191,9 +191,12 @@ function capsuleMesh(B: Builder, cap: BakeCapsule, around: number, rings: number
   const e2 = cross(ax, e1);
   const template = capsuleTemplate(around, rings);
   const directions = template.circle.map(([c, s]) => [e1[0]! * c + e2[0]! * s, e1[1]! * c + e2[1]! * s, e1[2]! * c + e2[2]! * s]);
+  const span = len + 2 * r;
   const start = B.p.length / 3, p = [0, 0, 0], n = [0, 0, 0];
   for (let k = 0; k < template.profile.length; k++) {
     const [na, rad, nr] = template.profile[k]!, h = (k > rings ? len : 0) + r * na;
+    // A point capsule has no length along which to map its texture.
+    const v = span === 0 ? 0 : Math.max(0, Math.min(1, (h + r) / span));
     for (let i = 0; i <= around; i++) {
       const dir = directions[i]!;
       p[0] = A[0]! + ax[0]! * h + dir[0]! * r * rad;
@@ -203,7 +206,7 @@ function capsuleMesh(B: Builder, cap: BakeCapsule, around: number, rings: number
       n[0] = dir[0]! * nr + ax[0]! * na;
       n[1] = dir[1]! * nr + ax[1]! * na;
       n[2] = dir[2]! * nr + ax[2]! * na;
-      B.vert(p, n, slot, i / around, Math.max(0, Math.min(1, (h + r) / (len + 2 * r))));
+      B.vert(p, n, slot, i / around, v);
     }
   }
   if (B.boundsOnly) return;

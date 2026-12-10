@@ -1,0 +1,8 @@
+{
+  "schema": "keel-plugin@1",
+  "id": "keel/world",
+  "version": "0.1.0",
+  "entry": "src/world-mcp.mjs",
+  "capabilities": ["mcp"],
+  "description": "Discover and invoke a configured KEEL world's live calls."
+}

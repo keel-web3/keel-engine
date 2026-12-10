@@ -93,6 +93,7 @@ const PRESENTATION: Record<string, string> = {
 };
 /** In SIM, allowed the clock -- it only times or paces the work, never decides what is made. */
 const CLOCK: Record<string, string> = {
+  "packages/entity/src/step-due.ts": "paces garment fitting across frames; every fit visits all vertices in the same order",
   "packages/level/src/generate.ts": "report.ms: the steps' laps, returned beside the level, never read by generation",
   "packages/terrain/src/hpa.ts": "stats.ms: how long the graph took to build, reported only",
   "packages/worldgen/src/world-baker.ts": "paces bakes to a frame's slice and reports genMs; a chunk's tiles are the same whenever it is made (chunk independence)",

@@ -1,5 +1,7 @@
 # Optional KEEL tooling plugins
 
+The [world API](WORLD_API.md) lets games, servers and agents share live calls and generated assets. Install its optional MCP plugin from `packages/plugins`.
+
 The engine and SDK/MCP stay reusable. Optional packages provide their own tools and dependencies through an explicit local registry. `@keel-engine/react` is the reusable React/design adapter in this repo. `keel-web3/keel-trailer` is a separate private repository; no trailer sources, captures, ROMs, private fonts or render artifacts are carried in the public engine/SDK.
 
 ```sh

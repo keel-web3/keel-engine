@@ -24,6 +24,7 @@
 // and square roots only: the same input gives the same bytes on every platform.
 
 import { datan2 } from "@keel-engine/core";
+import { stepDue } from "./step-due.ts";
 
 type Num = ArrayLike<number>;
 
@@ -622,13 +623,6 @@ export function fitLayers(body: LayerSurface, pieces: readonly GarmentPiece[], o
   for (;;) { const r = steps.next(); if (r.done) return r.value; }
 }
 
-/** A clock for a steps generator's loops: true about every `ms` of work (read every `every` calls). */
-function stepDue(ms = 3, every = 32): () => boolean {
-  const now = (): number => (typeof performance !== "undefined" ? performance.now() : Date.now());
-  let n = 0, last = now();
-  return () => { if (++n < every) return false; n = 0; const t = now(); if (t - last < ms) return false; last = t; return true; };
-}
-
 /**
  * fitLayers as steps: the same fit, yielding about every 3 ms of work so a caller can spread it over frames
  * (run it with lit's runSliced; fitLayers runs it to the end at once).
@@ -680,10 +674,11 @@ export function* fitLayersSteps(body: LayerSurface, pieces: readonly GarmentPiec
     const anySkin = work.some((w, mi) => skinned(mi));
     for (const w of work) {
       if (w.order !== level) continue;
-      const n = w.pos.length / 3, orig = w.pos.slice();
+      const n = w.pos.length / 3;
       if (w.push) for (let i = 0; i < n; i += 1) {
         if (due()) yield "fit layers";
         const i3 = i * 3;
+        const ox = w.pos[i3]!, oy = w.pos[i3 + 1]!, oz = w.pos[i3 + 2]!;
         for (let it = 0; it < 2; it += 1) {
           pt[0] = w.pos[i3]!; pt[1] = w.pos[i3 + 1]!; pt[2] = w.pos[i3 + 2]!;
           const h = grid.closest(pt, reach, below);
@@ -699,7 +694,7 @@ export function* fitLayersSteps(body: LayerSurface, pieces: readonly GarmentPiec
           if (!(need > 1e-7)) break;
           w.pos[i3] = pt[0] + nx * need; w.pos[i3 + 1] = pt[1] + ny * need; w.pos[i3 + 2] = pt[2] + nz * need;
         }
-        const dx = w.pos[i3]! - orig[i3]!, dy = w.pos[i3 + 1]! - orig[i3 + 1]!, dz = w.pos[i3 + 2]! - orig[i3 + 2]!;
+        const dx = w.pos[i3]! - ox, dy = w.pos[i3 + 1]! - oy, dz = w.pos[i3 + 2]! - oz;
         const moved = sqrt(dx * dx + dy * dy + dz * dz);
         if (moved > 0) { w.pushed += 1; w.maxPush = Math.max(w.maxPush, moved); }
       }
