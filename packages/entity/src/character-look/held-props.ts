@@ -54,7 +54,7 @@ const BESIDE_CHEEK: HeldPose = { aim: [0.05, 1, -0.05], clearance: [0.03, 0.06] 
  *  randomPick and attribute-set registration decide whether a random mint can roll it). */
 export const HELD_PROPS: readonly HeldProp[] = [
   { id: "knife-bread", kind: "knife", variant: "bread", finish: { blade: "stainless", handle: "polymer" }, pose: BESIDE_CHEEK,
-    shape: { L: 0.26, w0: 0.036, w1: 0.033, tip: 0, round: true, serr: { pitch: 0.0075, depth: 0.0017 }, curve: 0, handle: 0.125 }, grip: KNIFE_GRIP(0.125) },
+    shape: { L: 0.26, w0: 0.036, w1: 0.033, tip: 0, round: true, serr: { pitch: 0.011, depth: 0.0032 }, curve: 0, handle: 0.125 }, grip: KNIFE_GRIP(0.125) },
   { id: "knife-doner", kind: "knife", variant: "doner", finish: { blade: "stainless", handle: "polymer" }, pose: BESIDE_CHEEK,
     shape: { L: 0.36, w0: 0.036, w1: 0.03, tip: 0.6, curve: 0.012, handle: 0.13 }, grip: KNIFE_GRIP(0.13) },
   { id: "knife-cleaver", kind: "knife", variant: "cleaver", finish: { blade: "stainless", handle: "wood" }, pose: BESIDE_CHEEK,
