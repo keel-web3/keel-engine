@@ -39,6 +39,8 @@ export interface CharacterSpec {
   wardrobe: { top: CharacterRecipe["wardrobe"]["top"]; colour?: RGB; wear?: number };
   prop?: { kind: CharacterRecipe["prop"]["kind"]; variant?: CharacterRecipe["prop"]["variant"]; scale?: number; handle?: RGB; hand?: "right" | "left" };
   idles?: Record<string, number>;
+  /** ext controls by name (recipe EXT_KEYS: skull, expression extras, brow strands); absent = 0 */
+  ext?: Record<string, number>;
   mint?: {
     pose?: CharacterRecipe["mint"]["pose"]; scene?: CharacterRecipe["mint"]["scene"]; camera?: CharacterRecipe["mint"]["camera"]; light?: CharacterRecipe["mint"]["light"];
     expression?: { brows?: number; eyes?: number; mouthOpen?: number; smile?: number };
@@ -96,5 +98,6 @@ export function specToRecipe(s: CharacterSpec): CharacterRecipe {
       },
       brows: { density: Q(L.browGroom?.density, 1 / 32, 0, 2), hair: Q(L.browGroom?.hair, 1 / 32, 0.5, 2, 1) },
     },
+    ext: Object.entries(s.ext ?? {}).filter(([, v]) => Math.abs(v) >= 1 / 1024).sort(([a], [b]) => a.localeCompare(b)).map(([k, v]) => [k, q(v, 1 / 512, -2, 2)]) as never,
   };
 }

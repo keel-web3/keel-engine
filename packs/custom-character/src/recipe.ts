@@ -100,49 +100,92 @@ const V1_FIELDS = {
 /** Format 1 (frozen: its bytes must decode forever). */
 export const CharacterRecipeV1 = named("keel/character/custom", struct(V1_FIELDS), { version: 1, doc: "A fixed, hand-authored 1/1 character: body, face, groom, look, wardrobe, signature prop and idles, mint pose and scene." });
 
-/** Format 2: format 1 plus `detail`, the finer controls the likeness rounds needed (every future 1/1 uses them). */
+/** Format 2's addition: the finer controls the likeness rounds needed (every future 1/1 uses them). */
+const V2_DETAIL = struct({
+  /** headwear proportions: the crown's height (m) and the top's radius over the rim's (a fez 0.95, a flower pot 0.7) */
+  headwear: struct({ crown: fixed(0.04, 0.2, 0.0025), top: fixed(0.5, 1, 1 / 64) }),
+  /** the beard by zone: grey share in the moustache, chin and cheeks; the cheek line's crispness (0 feathered .. 1 a
+   *  trimmed edge) */
+  beard: struct({ grey: tuple([u5, u5, u5]), edge: u5 }),
+  /** the brows' fill (0 the renderer's default sparse hairs .. 2 a solid groomed brow) and the hairs' thickness */
+  brows: struct({ density: fixed(0, 2, 1 / 32), hair: fixed(0.5, 2, 1 / 32) }),
+});
+
+/** Format 2 (frozen): format 1 plus `detail`. */
 export const CharacterRecipeV2 = named("keel/character/custom", struct({
   ...V1_FIELDS,
-  detail: struct({
-    /** headwear proportions: the crown's height (m) and the top's radius over the rim's (a fez 0.95, a flower pot 0.7) */
-    headwear: struct({ crown: fixed(0.04, 0.2, 0.0025), top: fixed(0.5, 1, 1 / 64) }),
-    /** the beard by zone: grey share in the moustache, chin and cheeks; the cheek line's crispness (0 feathered .. 1 a
-     *  trimmed edge) */
-    beard: struct({ grey: tuple([u5, u5, u5]), edge: u5 }),
-    /** the brows' fill (0 the renderer's default sparse hairs .. 2 a solid groomed brow) and the hairs' thickness */
-    brows: struct({ density: fixed(0, 2, 1 / 32), hair: fixed(0.5, 2, 1 / 32) }),
-  }),
+  detail: V2_DETAIL,
 }), { version: 2, doc: "A fixed, hand-authored 1/1 character (format 1 + headwear proportions, beard zones, brow density)." });
 
-export type CharacterRecipeV1Data = Infer<typeof CharacterRecipeV1>;
-export type CharacterRecipe = Infer<typeof CharacterRecipeV2>;
+/** The extension keys (append only: an index is a byte value). Each is one scalar control, absent = 0. New controls
+ *  join this list instead of needing a new format. */
+export const EXT_KEYS = [
+  /** the skull (fractions of its own size): length front to back, breadth, height above the brows, the crown's
+   *  roundness (0 the base's shape .. 1 the cranium pulled to a sphere) */
+  "skullLength", "skullBreadth", "skullHeight", "crownRound",
+  /** the held expression: a one-sided smile (+ the character's left corner, - the right), the upper lids raised
+   *  (0 .. 1, wide-eyed), the brows' lift (m, past the face's own height) */
+  "smirk", "lidRaise", "browLift",
+  /** the brows' strand texture over their fill (0 .. 1) */
+  "browHair",
+  /** the neck's length change (m: the head pivot up + / down -) */
+  "neckLength",
+] as const;
+export type ExtKey = (typeof EXT_KEYS)[number];
 
-/** Format 1 read as format 2: the detail its fields imply (the fez's crown from `height`, the moustache's darker
- *  share from `moustacheDark`, the renderer's default brows). */
+/** Format 3: format 2 plus `ext`, a sparse list of named scalar controls (EXT_KEYS). */
+export const CharacterRecipeV3 = named("keel/character/custom", struct({
+  ...V1_FIELDS,
+  detail: V2_DETAIL,
+  ext: array(tuple([enumOf(EXT_KEYS, { capacity: 256 }), fixed(-2, 2, 1 / 512)]), { max: 63 }),
+}), { version: 3, doc: "A fixed, hand-authored 1/1 character (format 2 + ext: named scalar controls, append-only keys)." });
+
+export type CharacterRecipeV1Data = Infer<typeof CharacterRecipeV1>;
+export type CharacterRecipeV2Data = Infer<typeof CharacterRecipeV2>;
+export type CharacterRecipe = Infer<typeof CharacterRecipeV3>;
+
+/** An ext control's value (0 when absent). */
+export const ext = (r: CharacterRecipe, k: ExtKey): number => r.ext.find(([key]) => key === k)?.[1] ?? 0;
+
+/** Format 1 read as the current recipe: the detail its fields imply (the fez's crown from `height`, the moustache's
+ *  darker share from `moustacheDark`, the renderer's default brows), no ext controls. */
 export function upgradeV1(r: CharacterRecipeV1Data): CharacterRecipe {
   const g = r.look.facial.grey;
   const q = (v: number, step: number) => Math.round(v / step) * step;
-  return {
+  return upgradeV2({
     ...r,
     detail: {
       headwear: { crown: q(0.085 + 0.06 * r.look.headwear.height, 0.0025), top: q(0.8, 1 / 64) },
       beard: { grey: [q(g * (1 - r.look.facial.moustacheDark), 1 / 32), g, g], edge: 0.5 },
       brows: { density: 0, hair: 1 },
     },
-  };
+  });
+}
+/** Format 2 read as the current recipe: no ext controls. */
+export function upgradeV2(r: CharacterRecipeV2Data): CharacterRecipe {
+  return { ...r, ext: [] };
 }
 
 /** every format this decoder reads (append: a new format is a new schema; the old ones stay) */
 const FORMATS: Record<number, (b: Uint8Array) => CharacterRecipe> = {
   1: (b) => upgradeV1(decodeRaw(CharacterRecipeV1, b)),
-  2: (b) => decodeRaw(CharacterRecipeV2, b),
+  2: (b) => upgradeV2(decodeRaw(CharacterRecipeV2, b)),
+  3: (b) => decodeRaw(CharacterRecipeV3, b),
 };
-export const CURRENT_FORMAT = 2;
+export const CURRENT_FORMAT = 3;
 
 export function encodeCharacter(r: CharacterRecipe): Uint8Array {
-  const body = encodeRaw(CharacterRecipeV2, r);
+  const body = encodeRaw(CharacterRecipeV3, r);
   const out = new Uint8Array(body.length + 1);
   out[0] = CURRENT_FORMAT;
+  out.set(body, 1);
+  return out;
+}
+/** Format 2 bytes (the compatibility tests). */
+export function encodeCharacterV2(r: CharacterRecipeV2Data): Uint8Array {
+  const body = encodeRaw(CharacterRecipeV2, r);
+  const out = new Uint8Array(body.length + 1);
+  out[0] = 2;
   out.set(body, 1);
   return out;
 }

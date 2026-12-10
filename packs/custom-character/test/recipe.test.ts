@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { schemaId } from "@keel-engine/codec/runtime";
-import { CharacterRecipeV1, CharacterRecipeV2, decodeCharacter, encodeCharacter, encodeCharacterV1, fromHex, isCharacterRecipe, specToRecipe, toHex, upgradeV1, type CharacterSpec } from "../src/index.ts";
+import { CharacterRecipeV1, CharacterRecipeV2, CharacterRecipeV3, decodeCharacter, encodeCharacter, encodeCharacterV1, encodeCharacterV2, upgradeV2, fromHex, isCharacterRecipe, specToRecipe, toHex, upgradeV1, type CharacterSpec } from "../src/index.ts";
 
 const SPEC = process.env.CHARACTER_SPEC;
 const minimal: CharacterSpec = {
@@ -41,14 +41,23 @@ test("format 1 is frozen: its schema id is pinned", () => {
   assert.notEqual(schemaId(CharacterRecipeV2), schemaId(CharacterRecipeV1));
 });
 
+test("format 2 is frozen and its bytes decode, upgraded", () => {
+  assert.equal(schemaId(CharacterRecipeV2), "e51deb509c4f9c79a5dbd721b9cc8ee0b62316c8c0a1c3db3a6d3229a56cb297");
+  assert.notEqual(schemaId(CharacterRecipeV3), schemaId(CharacterRecipeV2));
+  const { ext: _e, ...v2 } = specToRecipe(minimal);
+  const b2 = encodeCharacterV2(v2);
+  assert.equal(b2[0], 2);
+  assert.deepEqual(decodeCharacter(b2), upgradeV2(v2));
+});
+
 test("format 1 bytes still decode, upgraded to the current recipe", () => {
-  const { detail: _d, ...v1 } = specToRecipe(minimal);
+  const { detail: _d, ext: _e, ...v1 } = specToRecipe(minimal);
   const b1 = encodeCharacterV1(v1);
   assert.equal(b1[0], 1);
   assert.ok(isCharacterRecipe(b1));
   assert.deepEqual(decodeCharacter(b1), upgradeV1(v1));
   // and re-encoded it is format 2, which round-trips
   const b2 = encodeCharacter(decodeCharacter(b1));
-  assert.equal(b2[0], 2);
+  assert.equal(b2[0], 3);
   assert.deepEqual(decodeCharacter(b2), decodeCharacter(b1));
 });
