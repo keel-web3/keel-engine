@@ -36,6 +36,8 @@
     "./proportion": "./src/proportion.ts",
     "./character-look": "./src/character-look/index.ts",
     "./footwear": "./src/footwear/index.ts",
+    "./garment/hem-drape": "./src/garment/hem-drape.ts",
+    "./garment/shoe-field": "./src/garment/shoe-field.ts",
     "./character-hair": "./src/character-hair/index.ts",
     "./character-face": "./src/character-face/index.ts",
     "./contact/sit": "./src/contact/sit.ts",
