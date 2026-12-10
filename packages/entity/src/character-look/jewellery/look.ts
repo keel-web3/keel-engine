@@ -3,6 +3,7 @@
 import { choiceStream } from "../../species.ts";
 import { fnv1a32 } from "@keel-engine/core";
 import { earFromPicks, earringKey, earringMaterialKey, type EarJewellery, type EarringSpec } from "./ear.ts";
+import { ringKey, ringMaterialKey, seedRings, type RingSpec } from "./ring.ts";
 import { seedWatch, watchKey, watchMaterialKey, type WatchSpec } from "./watch.ts";
 import { ageBandOf, seedAge, type Sex } from "./priors.ts";
 import { faceFromPicks, seedStyle, type Cluster, type FacePiercing } from "./style.ts";
@@ -11,6 +12,8 @@ export interface JewelleryLook {
   readonly version: "keel.character.jewellery@1";
   readonly ears: EarJewellery;
   readonly watch: WatchSpec | null;
+  /** finger rings (ring.ts); drawn only when seedJewellery is asked (includeRings), so existing looks keep their bytes */
+  readonly rings?: readonly RingSpec[];
   /** the piercings' style (catalogue paths jewellery.piercings.*: one source of truth for the field names): the cluster they
    *  were drawn from (a tattoo style reads the same field, jewellery.piercings.cluster) and the face specs (the geometry
    *  waits on the face anchors, so none are drawn unless asked). Ear piercings stay in `ears`. */
@@ -21,7 +24,7 @@ export const HER_HOOP: EarringSpec = { kind: "hoop", metal: "gold", size: 0.026,
 export const HER_JEWELLERY: JewelleryLook = { version: "keel.character.jewellery@1", ears: { L: [{ site: "lobe1", item: HER_HOOP }], R: [{ site: "lobe1", item: HER_HOOP }] }, watch: null };
 export const HIM_JEWELLERY: JewelleryLook = { version: "keel.character.jewellery@1", ears: { L: [], R: [] }, watch: null };
 
-export function seedJewellery(seed: unknown, ctx: { frame: Sex; age?: number; includeDraft?: boolean }): JewelleryLook {
+export function seedJewellery(seed: unknown, ctx: { frame: Sex; age?: number; includeDraft?: boolean; includeRings?: boolean }): JewelleryLook {
   const age = ctx.age ?? seedAge(choiceStream(seed, "jewellery.age"));
   const style = seedStyle(seed, { frame: ctx.frame, age, includeDraft: ctx.includeDraft });
   return {
@@ -29,11 +32,12 @@ export function seedJewellery(seed: unknown, ctx: { frame: Sex; age?: number; in
     ears: earFromPicks(seed, style.picks, style.cluster, { frame: ctx.frame, age }),
     watch: seedWatch(seed, { frame: ctx.frame, age }),
     piercings: { cluster: style.cluster, face: faceFromPicks(seed, style.picks, style.cluster) },
+    ...(ctx.includeRings ? { rings: seedRings(seed, { frame: ctx.frame, age, cluster: style.cluster }) } : {}),
   };
 }
 export { ageBandOf };
 const h8 = (v: unknown): string => fnv1a32(JSON.stringify(v)).toString(16).padStart(8, "0");
 /** Stage keys: what the sims and geometry read (earring, watch), and the materials alone. */
-export function jewelleryStages(j: JewelleryLook | null | undefined): { ears: string; watch: string; material: string } {
-  return { ears: j ? earringKey(j.ears) : "none", watch: j ? watchKey(j.watch) : "none", material: j ? h8([earringMaterialKey(j.ears), watchMaterialKey(j.watch)]) : "none" };
+export function jewelleryStages(j: JewelleryLook | null | undefined): { ears: string; watch: string; rings: string; material: string } {
+  return { ears: j ? earringKey(j.ears) : "none", watch: j ? watchKey(j.watch) : "none", rings: j?.rings ? ringKey(j.rings) : "none", material: j ? h8(j.rings ? [earringMaterialKey(j.ears), watchMaterialKey(j.watch), ringMaterialKey(j.rings)] : [earringMaterialKey(j.ears), watchMaterialKey(j.watch)]) : "none" };
 }
