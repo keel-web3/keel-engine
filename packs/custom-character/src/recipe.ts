@@ -185,8 +185,17 @@ export interface CharacterRecipe {
     readonly belly: number;
     /** a male chest's slight soft fullness (0 .. 1) */
     readonly chestSoft: number;
+    /** broader shoulders (m per side: the joints, deltoid and trapezius' end out) */
+    readonly shoulderWidth: number;
+    /** longer arms (m, shoulder to wrist) */
+    readonly armLength: number;
+    /** arm muscle definition (0 .. 1: fuller, peaked deltoid, biceps, triceps, forearm) */
+    readonly armMuscle: number;
   };
-  readonly skin: V1["skin"];
+  readonly skin: V1["skin"] & {
+    /** weathered skin (0 .. 1): drier and matte, the pores' relief, broken forehead lines, a sun-warm tone */
+    readonly weathered: number;
+  };
   readonly hair: V1["hair"];
   readonly look: Omit<V1["look"], "headwear"> & {
     readonly headwear: V1["look"]["headwear"] & {
@@ -227,8 +236,9 @@ export function upgradeV3(r: CharacterRecipeV3Data): CharacterRecipe {
   const x = (k: ExtKey) => ext3(r, k);
   return {
     ...v1,
+    skin: { ...v1.skin, weathered: 0 },
     face: { ...v1.face, skull: { length: x("skullLength"), breadth: x("skullBreadth"), height: x("skullHeight"), round: x("crownRound") }, philtrum: 0, iris: 1, caricature: 1 },
-    body: { neckLength: x("neckLength"), neckForward: 0, belly: x("belly"), chestSoft: x("chestSoft") },
+    body: { neckLength: x("neckLength"), neckForward: 0, belly: x("belly"), chestSoft: x("chestSoft"), shoulderWidth: 0, armLength: 0, armMuscle: 0 },
     look: {
       ...v1.look,
       headwear: { ...v1.look.headwear, crown: D.headwear.crown, top: D.headwear.top, perch: x("hatPerch"), diameter: x("hatDiameter") },

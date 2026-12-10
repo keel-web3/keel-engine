@@ -159,6 +159,11 @@ const LATER: typeof CORE = [
   ["face.philtrum", fx(-0.006, 0.0124, 0.0002), at("face.philtrum")],
   ["face.iris.size", fx(0.75, 1.25, 1 / 64), at("face.iris")],
   ["face.caricature", fx(1, 1.75, 1 / 64), at("face.caricature")],
+  // (2026-12-10, Kebab Guy round 2: the body's build, appended, unseeded)
+  ["body.shoulder.width", fx(-0.02, 0.06, 0.0005), at("body.shoulderWidth")],
+  ["body.arm.length", fx(-0.06, 0.1, 0.0005), at("body.armLength")],
+  ["body.arm.muscle", U5, at("body.armMuscle")],
+  ["skin.marks.weathered", U5, at("skin.weathered")],
 ];
 
 function buildSlots(): Slot[] {
@@ -183,8 +188,8 @@ export const DEFAULT_RECIPE: CharacterRecipe = deepFreeze({
   kind: "keel.character.custom", slug: "", name: "", base: "him",
   face: { age: 30, z: [], hooded: 0, monolid: 0, skull: { length: 0, breadth: 0, height: 0, round: 0 }, philtrum: 0, iris: 1, caricature: 1 },
   neck: [],
-  body: { neckLength: 0, neckForward: 0, belly: 0, chestSoft: 0 },
-  skin: { albedo: [160, 120, 100], stubble: 1, pores: 1, ageSpots: 0, flush: 0, freckles: 0 },
+  body: { neckLength: 0, neckForward: 0, belly: 0, chestSoft: 0, shoulderWidth: 0, armLength: 0, armMuscle: 0 },
+  skin: { albedo: [160, 120, 100], stubble: 1, pores: 1, ageSpots: 0, flush: 0, freckles: 0, weathered: 0 },
   hair: { cut: "crop", length: [0, 0, 0, 0], recession: 0, density: 1, beard: { kind: "none", length: [0, 0, 0], density: 1, sideburns: 0, cheekLine: 0.3125, neckline: 0.8125, texture: "wavy", coarse: 0.59375 } },
   look: {
     facial: { eu: 0, pheo: 0, grey: 0, jitter: 0.203125, moustacheDark: 0 },

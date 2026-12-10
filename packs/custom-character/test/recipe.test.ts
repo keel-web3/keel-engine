@@ -26,7 +26,8 @@ function asV3(r: CharacterRecipe): CharacterRecipeV3Data {
   const { cling: _c, scoop: _s, ...wardrobe } = r.wardrobe;
   const { smirk: _a, lidRaise: _b, browLift: _e, ...expression } = r.mint.expression;
   const { skull: _k, philtrum: _ph, iris: _ir, caricature: _ca, ...face } = r.face;
-  return { ...rest, face, look: { ...look, headwear: hw }, wardrobe, mint: { ...r.mint, expression }, detail: { headwear: { crown, top }, beard: { grey: bz.grey, edge: bz.edge }, brows: { density: bg.density, hair: bg.hair } }, ext } as never;
+  const { weathered: _w, ...skin } = r.skin;
+  return { ...rest, face, skin, look: { ...look, headwear: hw }, wardrobe, mint: { ...r.mint, expression }, detail: { headwear: { crown, top }, beard: { grey: bz.grey, edge: bz.edge }, brows: { density: bg.density, hair: bg.hair } }, ext } as never;
 }
 
 test("format 4: spec -> view -> pins -> bytes -> view is exact and deterministic", () => {
@@ -84,7 +85,7 @@ test("formats 1-3 are frozen: schema ids pinned", () => {
 test("format 3 bytes decode into the view and re-encode as the same pins", () => {
   for (const s of specs()) {
     // (format 3 had no cling, scoop, head-forward, a-shirt, philtrum, iris size or caricature: those are format 4 pins)
-    const r0 = specToRecipe(s), r = { ...r0, face: { ...r0.face, philtrum: 0, iris: 1, caricature: 1 }, body: { ...r0.body, neckForward: 0 }, wardrobe: { ...r0.wardrobe, top: (r0.wardrobe.top === "a-shirt" ? "him-tank" : r0.wardrobe.top) as never, cling: 0, scoop: 0 } };
+    const r0 = specToRecipe(s), r = { ...r0, face: { ...r0.face, philtrum: 0, iris: 1, caricature: 1 }, body: { ...r0.body, neckForward: 0, shoulderWidth: 0, armLength: 0, armMuscle: 0 }, skin: { ...r0.skin, weathered: 0 }, wardrobe: { ...r0.wardrobe, top: (r0.wardrobe.top === "a-shirt" ? "him-tank" : r0.wardrobe.top) as never, cling: 0, scoop: 0 } };
     const b3 = encodeCharacterV3(asV3(r));
     assert.equal(b3[0], 3);
     assert.deepEqual(decodeCharacter(b3), r);

@@ -16,8 +16,10 @@ export interface CharacterSpec {
     philtrum?: number; iris?: number; caricature?: number };
   neck?: Record<string, number>;
   /** body slots: neck length (m), head-forward posture (m), belly (m), male chest softness (0..1) */
-  body?: { neckLength?: number; neckForward?: number; belly?: number; chestSoft?: number };
-  skin: { albedo: RGB; stubble?: number; pores?: number; ageSpots?: number; flush?: number; freckles?: number };
+  body?: { neckLength?: number; neckForward?: number; belly?: number; chestSoft?: number;
+    /** broader shoulders (m per side), longer arms (m), arm muscle definition (0..1) */
+    shoulderWidth?: number; armLength?: number; armMuscle?: number };
+  skin: { albedo: RGB; stubble?: number; pores?: number; ageSpots?: number; flush?: number; freckles?: number; weathered?: number };
   hair: {
     cut: CharacterRecipe["hair"]["cut"];
     length?: { top: number; front: number; sides: number; back: number };
@@ -74,8 +76,9 @@ export function specToRecipe(s: CharacterSpec): CharacterRecipe {
     slug: s.slug, name: s.name, base: s.base,
     face: { age: Math.round(s.face.age), z: zs(s.face.z) as never, hooded: u5(s.face.hooded), monolid: u5(s.face.monolid), skull: { length: c(Sk.length), breadth: c(Sk.breadth), height: c(Sk.height), round: c(Sk.round) } , philtrum: +q(s.face.philtrum ?? 0, 0.0002, -0.006, 0.0124).toFixed(4), iris: q(s.face.iris ?? 1, 1 / 64, 0.75, 1.25), caricature: q(s.face.caricature ?? 1, 1 / 64, 1, 1.75) },
     neck: zs(s.neck) as never,
-    body: { neckLength: c(Bd.neckLength), neckForward: c(Bd.neckForward), belly: c(Bd.belly), chestSoft: c(Bd.chestSoft) },
-    skin: { albedo: toRgb8(s.skin.albedo), stubble: Q(s.skin.stubble, 1 / 16, 0, 2, 1), pores: Q(s.skin.pores, 1 / 16, 0, 2, 1), ageSpots: u5(s.skin.ageSpots), flush: u5(s.skin.flush), freckles: u5(s.skin.freckles) },
+    body: { neckLength: c(Bd.neckLength), neckForward: c(Bd.neckForward), belly: c(Bd.belly), chestSoft: c(Bd.chestSoft),
+      shoulderWidth: +q(Bd.shoulderWidth ?? 0, 0.0005, -0.02, 0.06).toFixed(4), armLength: +q(Bd.armLength ?? 0, 0.0005, -0.06, 0.1).toFixed(4), armMuscle: u5(Bd.armMuscle) },
+    skin: { albedo: toRgb8(s.skin.albedo), stubble: Q(s.skin.stubble, 1 / 16, 0, 2, 1), pores: Q(s.skin.pores, 1 / 16, 0, 2, 1), ageSpots: u5(s.skin.ageSpots), flush: u5(s.skin.flush), freckles: u5(s.skin.freckles), weathered: u5(s.skin.weathered) },
     hair: {
       cut: H.cut,
       length: [len(H.length?.top), len(H.length?.front), len(H.length?.sides), len(H.length?.back)],

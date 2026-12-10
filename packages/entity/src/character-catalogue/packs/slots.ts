@@ -18,6 +18,9 @@ export const BODY_SLOTS: readonly Primitive[] = [
   en("body.rig", "body.base", "anatomy", "body.basis", ["him", "her"], "the sculpted base rig the face and body deform (SKYWAY's Him or Her)"),
   num("body.belly", "body.build", "anatomy", "body.shape", -0.02, 0.12, "m", "a soft belly: forward at the navel (m)"),
   num("body.chestSoft", "body.build", "anatomy", "body.shape", 0, 1, "", "a male chest's soft fullness (0 the base's .. 1 soft)", "medium"),
+  num("body.shoulder.width", "body.build", "anatomy", "body.shape", -0.02, 0.06, "m", "broader shoulders: the joints, deltoid and trapezius' end out (m per side)"),
+  num("body.arm.length", "body.build", "anatomy", "body.shape", -0.06, 0.1, "m", "longer arms, shoulder to wrist (m; 55 % upper arm, 45 % forearm)"),
+  num("body.arm.muscle", "body.build", "anatomy", "body.shape", 0, 1, "", "arm muscle definition: a fuller, peaked deltoid, biceps, triceps and forearm (0 the base's)", "medium"),
 ];
 export const FACE_SLOTS: readonly Primitive[] = [
   num("face.lids.hooded", "face.eyes", "face-variety", "face.shape", 0, 1, "", "hooded upper lids (amount)", "medium"),
@@ -29,6 +32,7 @@ export const FACE_SLOTS: readonly Primitive[] = [
   num("face.philtrum", "face.shape", "face-variety", "face.shape", -0.006, 0.0124, "m", "the philtrum lengthened: the mouth and the chin carried down below the nose (m)"),
   num("face.iris.size", "face.eyes", "face-variety", "face.shape", 0.75, 1.25, "x", "the iris' diameter over the base's", "medium"),
   num("face.caricature", "face.shape", "face-variety", "face.shape", 1, 1.75, "x", "caricature: the face and neck z pins scaled away from the population's mean (1 as pinned)"),
+  num("skin.marks.weathered", "skin.marks", "face-variety", "skin.marks", 0, 1, "", "weathered skin: drier and matte with the oil in blotches, the pores' relief, broken forehead lines, sun-warm tone (0 none)", "medium"),
   ...NECK.map((f) => num(`body.neck.${f}`, "body.neck", "face-variety", "body.neck", -2, 2, "neck units", `neck ${f} (character-face NECK_RANGES units)`, "medium")),
   num("body.neck.length", "body.neck", "face-variety", "body.neck", -0.06, 0.06, "m", "the neck's length change: the head pivot up + / down - (m)"),
   num("body.neck.forward", "body.neck", "face-variety", "body.neck", -0.04, 0.06, "m", "head-forward posture: the head and neck carried ahead of the shoulders (m, 0 = ear over the shoulder)"),
