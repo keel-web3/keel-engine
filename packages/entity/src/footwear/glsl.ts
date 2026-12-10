@@ -129,8 +129,10 @@ void main() {
     float fib = fn2(p * 3800.0) * 0.6 + fn2(p * 9000.0) * 0.4;
     float brush = fn2(p * 45.0 + 3.1) * 0.6 + fn2(p * 140.0) * 0.4;
     alb *= 0.86 + 0.22 * brush + 0.12 * (fib - 0.5) * fd;
+    // (a mid-scale nap mottle, 1-2 mm, that survives where the fibres are under a pixel: suede, not satin)
+    alb *= 0.93 + 0.1 * fn2(p * 700.0) * detailFade(0.0015);
     H += (fib - 0.5) * 0.00006 * fd;
-    rough = 0.92; spec = 0.02; sheen = 0.55;
+    rough = 0.95; spec = 0.015; sheen = 0.4;
   } else if (matId < 0.5 || (matId > 10.5 && matId < 11.5) || (matId > 9.5 && matId < 10.5)) {
     // smooth calf: pebble grain (0.7 mm cells), a little tonal mottle, gloss from the recipe
     float fd = detailFade(0.0012);
@@ -155,6 +157,11 @@ void main() {
     float fd = detailFade(0.0008);
     float w = sin(p.x * 7800.0) * sin(p.y * 7800.0);
     H += w * 0.00004 * fd; alb *= 0.92 + 0.08 * w * fd; rough = 0.85; sheen = 0.25;
+    // the cloth at a distance: slubbed yarn (streaks along the weft, 1-3 mm) and a soft dyed mottle, so a canvas upper
+    // reads as cloth where the weave is under a pixel
+    float fs = detailFade(0.002);
+    alb *= 0.95 + 0.07 * fn2(vec2(p.x * 900.0, p.y * 140.0)) * fs + 0.05 * fn2(p * 60.0);
+    H += (fn2(vec2(p.x * 900.0, p.y * 140.0)) - 0.5) * 0.00006 * fs; sheen = 0.32;
   } else if (matId > 2.5 && matId < 4.5) {
     // rubber: the cupsole's wall (fine sanded texture), the outsole's tread underneath (herringbone)
     rough = 0.62; spec = 0.035;
@@ -188,8 +195,8 @@ void main() {
     float fd = detailFade(0.0045);
     float s = fract(p.y / 0.0045);
     float line = smoothstep(0.07, 0.0, min(s, 1.0 - s));
-    cav += line * 0.5 * fd; H -= line * 0.0001 * fd;
-    alb *= 0.9 + 0.2 * fh(vec2(floor(p.y / 0.0045), 3.0));
+    cav += line * 0.18 * fd;                                                    // (no bump: at a distance its gradient flashed each line)
+    alb *= 0.96 + 0.08 * fh(vec2(floor(p.y / 0.0045), 3.0));
     rough = 0.45;
   } else if (matId > 11.5) {
     // the leather sole: tan, smooth, a waist burnish
@@ -239,7 +246,11 @@ void main() {
     col = alb * (uKeyColor * diff * 0.62 + amb) * ao;
     float F = spec + (1.0 - spec) * fres;
     vec3 R = reflect(-V, N);
-    col += (uKeyColor * D_ggx(NoH, a) * max(NoL, 0.0) * 0.25 * F + footwearEnv(R, rough) * min(F, 0.5) * (1.0 - rough) * 0.75) * ao;
+    float keySpec = D_ggx(NoH, a) * max(NoL, 0.0) * 0.25 * F;
+    // a glossy dark upper (black patent): the key's highlight capped, so it stays a sheen on the leather, not a white
+    // blown blob (the lacquer still reads from the environment reflection)
+    if (upper && uGloss > 0.6) { float lum = dot(alb, vec3(0.2126, 0.7152, 0.0722)); keySpec = min(keySpec, mix(0.35, 1.6, smoothstep(0.02, 0.3, lum))); }
+    col += (uKeyColor * keySpec + footwearEnv(R, rough) * min(F, 0.5) * (1.0 - rough) * 0.75) * ao;
     if (sheen > 0.0) {
       vec3 sc = mix(alb, vec3(1.0), 0.3) * sheen;
       col += sc * uKeyColor * D_charlie(NoH, 0.55) * V_neubelt(NoV, max(NoL, 0.0)) * max(NoL, 0.0) * ao;

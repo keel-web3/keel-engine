@@ -158,3 +158,29 @@ export function openFootCheck(
   }
   return { straps, inside, worst, sole, sink, sinkWorst };
 }
+
+/** The upper-to-sole lap (the welt seam): per 1 cm station along the shoe and per side, where the upper's shell (the
+ *  panelled leather: vertices that carry panel distances; not the tongue, laces, straps or other parts) begins against
+ *  the top of the sole there (cup, outsole, edge / welt). The upper must start at least 1 mm under the sole's top; a
+ *  positive `worst` (m) is a line of daylight between them in a side view. Closed shoes only (an open shoe has none). */
+export function upperSoleLap(mesh: { positions: ArrayLike<number>; slot: ArrayLike<number>; psd: ArrayLike<number> }, floor: number): { worst: number; at: string; stations: number } {
+  const SOLE = new Set([3, 4, 9]), UPPER = new Set([0, 1, 2]);   // design.ts SLOT: cup, outsole, edge; upper, overlay, accent
+  const P = mesh.positions, n = P.length / 3;
+  let z0 = Infinity, z1 = -Infinity;
+  for (let i = 0; i < n; i++) { z0 = Math.min(z0, P[i * 3 + 2]!); z1 = Math.max(z1, P[i * 3 + 2]!); }
+  let worst = -Infinity, at = "", stations = 0;
+  for (let z = z0 + 0.015; z < z1 - 0.015; z += 0.01) for (const side of [1, -1]) {
+    let up = Infinity, top = -Infinity, cx = 0, cn = 0;
+    for (let i = 0; i < n; i++) if (Math.abs(P[i * 3 + 2]! - z) < 0.004) { cx += P[i * 3]!; cn++; }
+    cx /= cn || 1;
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3]!, y = P[i * 3 + 1]!;
+      if (Math.abs(P[i * 3 + 2]! - z) >= 0.004 || (x - cx) * side <= 0.005) continue;
+      if (UPPER.has(mesh.slot[i]!) && mesh.psd[i * 8]! > -60) up = Math.min(up, y); else if (SOLE.has(mesh.slot[i]!)) top = Math.max(top, y);
+    }
+    if (up === Infinity || top === -Infinity) continue;
+    stations++;
+    if (up - (top - 0.001) > worst) { worst = up - (top - 0.001); at = `z ${(z * 100).toFixed(0)} cm side ${side}: upper from ${((up - floor) * 1000).toFixed(1)} mm, sole top ${((top - floor) * 1000).toFixed(1)} mm`; }
+  }
+  return { worst, at, stations };
+}
