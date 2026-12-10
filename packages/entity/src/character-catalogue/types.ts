@@ -141,7 +141,7 @@ export interface Generator {
   /** runs before these sections' generators are read (skin reads face) */
   readonly after?: readonly string[];
   /** the section's record for a seed; `sections` holds the sections assembled before it */
-  readonly seed: (seed: string | number, frame: Frame, sections: Readonly<Record<string, unknown>>) => unknown;
+  readonly seed: (seed: string | number, frame: Frame, sections: Readonly<Record<string, unknown>>, ctx?: { readonly attributeSet: number }) => unknown;
   /** the owner's validator over the assembled section (messages; empty = fine) */
   readonly validate?: (section: unknown) => readonly string[];
 }
@@ -171,6 +171,8 @@ export interface CharacterDoc {
   readonly seed: string | null;
   readonly picks: Readonly<Record<string, string | null>>;
   readonly overrides: Readonly<Record<string, Value>>;
+  /** the attribute-set version the seed is rolled against (assets.ts; a token's is fixed at mint); absent = 1 */
+  readonly attributeSet?: number;
 }
 
 export type Source =

@@ -4,6 +4,6 @@
   "private": true,
   "type": "module",
   "description": "packs/custom-character: fixed, hand-authored 1/1 characters (keel/character/custom): the recipe schema, the spec -> recipe conversion and the versioned byte format shared by the game, the gallery and the on-chain renderer.",
-  "exports": { ".": "./src/index.ts", "./recipe": "./src/recipe.ts", "./spec": "./src/spec.ts" },
+  "exports": { ".": "./src/index.ts", "./recipe": "./src/recipe.ts", "./spec": "./src/spec.ts", "./pins": "./src/pins.ts" },
   "dependencies": { "@keel-engine/codec": "workspace:*", "@keel-engine/entity": "workspace:*" }
 }

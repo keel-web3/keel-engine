@@ -3,6 +3,7 @@
 import type { Pack, Primitive, Recipe, Value } from "../types.ts";
 import { derivePrimitives, type PrimitiveMeta } from "../derive.ts";
 import { leavesOf, recipe, slug, type Mod } from "./util.ts";
+import { LOOK_SLOTS } from "./slots.ts";
 
 const O = "look-variety";
 const nodeOf = (p: string): string =>
@@ -60,14 +61,14 @@ const META: Record<string, PrimitiveMeta> = {
   "look.necklace.gauge": { status: "draft", type: { kind: "number", lo: 0.0007, hi: 0.0024, unit: "m" }, scale: { kind: "log", jnd: 0.0002 }, description: "chain width (m): fine 0.7 mm, light 1.1, medium 1.6, heavy 2.4", vis128: "low", tier: "detail", prior: NECK_PRIOR },
   "look.necklace.metal": { status: "draft", type: { kind: "enum", values: ["gold", "rose-gold", "silver", "platinum", "gunmetal"] }, description: "metal of chain and pendant", vis128: "medium", tier: "core", prior: NECK_PRIOR },
   "look.necklace.pendant": { status: "draft", type: { kind: "json", shape: "PendantSpec {kind: none|coin|drop|bar|solitaire|locket|cross|initial, size m (largest dimension, 0-0.035), mass g (0-12)}" }, description: "the pendant hanging at the front, or kind none", vis128: "medium", tier: "core", prior: NECK_PRIOR },
-  "look.headwear.kind": { type: { kind: "enum", values: ["none", "cap", "beanie"] }, description: "headwear over the hair", vis128: "high", tier: "core" },
+  "look.headwear.kind": { type: { kind: "enum", values: ["none", "cap", "beanie", "fez"] }, description: "headwear over the hair (fez: a fitted felt fez, perched)", vis128: "high", tier: "core" },
   "look.headwear.colour": { type: { kind: "rgb" }, description: "cap crown / knit colour (linear)", vis128: "high", tier: "core" },
 };
 
 export function lookPack(L: Mod, samples = 60): Pack {
   const recs = [L.HER_LOOK, L.HIM_LOOK];
   for (let i = 0; i < samples; i++) recs.push(L.lookOf(i, { frame: i % 2 ? "m" : "f" }));
-  const primitives: Primitive[] = derivePrimitives({ section: "look", owner: O, samples: recs, meta: META, node: nodeOf, stage: stageOf, leaves: [/^look\.eyes\.(iris|iris2|contacts)$/, /^look\.toePolish$/, /^look\.eyewear\.(outline|centre|hinge|frame|metal|lens)$/, /^look\.makeup\.lip$/, /^look\.necklace\.pendant$/] });
+  const primitives: Primitive[] = [...derivePrimitives({ section: "look", owner: O, samples: recs, meta: META, node: nodeOf, stage: stageOf, leaves: [/^look\.eyes\.(iris|iris2|contacts)$/, /^look\.toePolish$/, /^look\.eyewear\.(outline|centre|hinge|frame|metal|lens)$/, /^look\.makeup\.lip$/, /^look\.necklace\.pendant$/] }), ...LOOK_SLOTS];
   const R: Recipe[] = [];
   for (const [name, m] of Object.entries(L.NATURAL_SHADES as Record<string, { eu: number; pheo: number }>))
     R.push(recipe("hair.colour", slug(name), O, `natural ${name.replace(/-/g, " ")} hair`, { "look.hair.colour.mode": "pigment", "look.hair.colour.pigment.melanin.eu": m.eu, "look.hair.colour.pigment.melanin.pheo": m.pheo }, { features: [`${name.replace(/-/g, " ")} hair in neutral light`], tags: ["natural"], rarity: { f: 1, m: 1 }, open: ["look.hair.colour.pigment.grey", "look.hair.colour.pigment.sun"] }));
@@ -99,6 +100,8 @@ export function lookPack(L: Mod, samples = 60): Pack {
   R.push(recipe("accessories.headwear", "none", O, "bare head", { "look.headwear.kind": "none", "look.headwear.colour": [0, 0, 0] }, { features: ["no hat"] }));
   R.push(recipe("accessories.headwear", "cap", O, "baseball cap", { "look.headwear.kind": "cap" }, { features: ["a peaked cap"], open: ["look.headwear.colour"] }));
   R.push(recipe("accessories.headwear", "beanie", O, "knit beanie", { "look.headwear.kind": "beanie" }, { features: ["a knit beanie"], open: ["look.headwear.colour"] }));
+  // (made for Kebab Guy, 2026-12-10: a generator asset, pin-only (assets.ts randomPick false) until registered)
+  R.push(recipe("accessories.headwear", "fez", O, "red felt fez: short flat-topped crown, perched back on the crown", { "look.headwear.kind": "fez" }, { features: ["a short red felt fez worn far back"], tags: ["custom:kebab-guy"], open: ["look.headwear.colour", "look.headwear.crown", "look.headwear.top", "look.headwear.perch", "look.headwear.diameter", "look.headwear.back", "look.headwear.tilt"] }));
   // necklace recipes, when the look module has the necklace (skyway/bay07-look f876a091 on); rarity = the seed's own
   // weights (wear rate x band share), cited as an unverified prior
   // the necklace is not integrated yet (keel-integ-b5): its fields and recipes stay draft and unreferenced

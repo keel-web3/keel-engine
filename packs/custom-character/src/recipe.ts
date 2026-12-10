@@ -15,8 +15,8 @@
 //   idles     signature idles: picks (and weights) from the idle library
 //   mint      the mint art: pose, expression, scene and camera
 //
-// Bytes: [format][codec bits]. A later format adds fields as a new schema and keeps every older format decodable
-// (FORMATS below): old tokens never need re-minting.
+// Bytes: [format][codec bits]. Format 4 (pins.ts) stores only the pins: generator slot ids and values. Formats 1-3
+// are frozen schemas that still decode (LEGACY_FORMATS), upgraded into the same view: old tokens never need re-minting.
 import { array, constant, decodeRaw, encodeRaw, enumOf, fixed, int, named, string, struct, tuple, uint, withDefault } from "@keel-engine/codec/runtime";
 import type { Infer } from "@keel-engine/codec/runtime";
 import { FACE_FIELDS, NECK_FIELDS } from "@keel-engine/entity/character-face";
@@ -26,6 +26,8 @@ import { IDLE_FIDGETS } from "@keel-engine/entity/idles";
 // ------------------------------------------------------------------ vocabularies (append only: an index is a byte value)
 export const BASES = ["him", "her"] as const;
 export const TOPS = ["him-tee-crew", "him-tee-vneck", "him-tee-relaxed", "him-sweatshirt", "him-tank"] as const;
+/** the tops format 4 can pin (format 1-3's TOPS frozen inside their schemas; append here) */
+export const TOPS4 = [...TOPS, "a-shirt"] as const;
 export const HEADWEAR = ["none", "cap", "beanie", "fez"] as const;
 export const EYEWEAR = ["none", "him-round", "her-aviator"] as const;
 export const PROPS = ["none", "knife"] as const;
@@ -117,8 +119,7 @@ export const CharacterRecipeV2 = named("keel/character/custom", struct({
   detail: V2_DETAIL,
 }), { version: 2, doc: "A fixed, hand-authored 1/1 character (format 1 + headwear proportions, beard zones, brow density)." });
 
-/** The extension keys (append only: an index is a byte value). Each is one scalar control, absent = 0. New controls
- *  join this list instead of needing a new format. */
+/** Format 3's extension keys (FROZEN with format 3: format 4 stores every control as a pin, pins.ts SLOTS). */
 export const EXT_KEYS = [
   /** the skull (fractions of its own size): length front to back, breadth, height above the brows, the crown's
    *  roundness (0 the base's shape .. 1 the cranium pulled to a sphere) */
@@ -149,70 +150,126 @@ export const CharacterRecipeV3 = named("keel/character/custom", struct({
 
 export type CharacterRecipeV1Data = Infer<typeof CharacterRecipeV1>;
 export type CharacterRecipeV2Data = Infer<typeof CharacterRecipeV2>;
-export type CharacterRecipe = Infer<typeof CharacterRecipeV3>;
+export type CharacterRecipeV3Data = Infer<typeof CharacterRecipeV3>;
 
-/** An ext control's value (0 when absent). */
-export const ext = (r: CharacterRecipe, k: ExtKey): number => r.ext.find(([key]) => key === k)?.[1] ?? 0;
+type V1 = CharacterRecipeV1Data;
+type RGB8 = [number, number, number];
+/**
+ * The typed VIEW of a 1/1's pins (format 4 stores only the pins, pins.ts): every generator slot the character sets,
+ * at the codec's grid, with the frozen defaults (pins.ts DEFAULT_RECIPE) where it sets nothing. The runtime reads this
+ * view; it is never stored. Formats 1-3 decode into it (their `detail` and `ext` become the named slots below).
+ */
+export interface CharacterRecipe {
+  readonly kind: "keel.character.custom";
+  readonly slug: string;
+  readonly name: string;
+  readonly base: V1["base"];
+  readonly face: V1["face"] & {
+    /** the skull (fractions of its own size): length front to back, breadth, height above the brows, the crown's
+     *  roundness (0 the base's shape .. 1 pulled to a sphere) */
+    readonly skull: { readonly length: number; readonly breadth: number; readonly height: number; readonly round: number };
+  };
+  readonly neck: V1["neck"];
+  readonly body: {
+    /** the neck's length change (m: the head pivot up + / down -) */
+    readonly neckLength: number;
+    /** head-forward posture (m: the head and neck carried forward of the shoulders +, back -; 0 the base's own) */
+    readonly neckForward: number;
+    /** a soft belly (m forward at the navel) */
+    readonly belly: number;
+    /** a male chest's slight soft fullness (0 .. 1) */
+    readonly chestSoft: number;
+  };
+  readonly skin: V1["skin"];
+  readonly hair: V1["hair"];
+  readonly look: Omit<V1["look"], "headwear"> & {
+    readonly headwear: V1["look"]["headwear"] & {
+      /** the crown's height (m) and the top's radius over the rim's */
+      readonly crown: number; readonly top: number;
+      /** how deep the rim sits below the skull's top along its axis (m; 0 = the crown-derived default), and a diameter
+       *  scale over the fitted rim (fraction) */
+      readonly perch: number; readonly diameter: number;
+    };
+    /** the beard by zone: grey share (moustache, chin, cheek) and the cheek line's crispness */
+    readonly beardZones: { readonly grey: RGB8; readonly edge: number };
+    /** the brows: fill (0 the renderer's sparse hairs .. 2 solid), hair thickness, strand texture over the fill */
+    readonly browGroom: { readonly density: number; readonly hair: number; readonly strands: number };
+  };
+  readonly wardrobe: Omit<V1["wardrobe"], "top"> & {
+    readonly top: (typeof TOPS4)[number];
+    /** how close the top follows the body (0 the garment's own ease .. 1 a knit clinging at its minimum gap) */
+    readonly cling: number;
+    /** a U-scoop neckline's depth below the jugular notch (m; 0 the garment's own neckline) */
+    readonly scoop: number;
+  };
+  readonly prop: V1["prop"];
+  readonly idles: V1["idles"];
+  readonly mint: Omit<V1["mint"], "expression"> & {
+    readonly expression: V1["mint"]["expression"] & {
+      /** a one-sided smile (+ the character's left corner), the upper lids raised (0 .. 1), the brows' lift (m) */
+      readonly smirk: number; readonly lidRaise: number; readonly browLift: number;
+    };
+  };
+}
 
-/** Format 1 read as the current recipe: the detail its fields imply (the fez's crown from `height`, the moustache's
- *  darker share from `moustacheDark`, the renderer's default brows), no ext controls. */
-export function upgradeV1(r: CharacterRecipeV1Data): CharacterRecipe {
+/** Format 3's ext control (0 when absent). */
+const ext3 = (r: CharacterRecipeV3Data, k: ExtKey): number => r.ext.find(([key]) => key === k)?.[1] ?? 0;
+
+/** Format 3 read as the view: `detail` and `ext` become their named slots. */
+export function upgradeV3(r: CharacterRecipeV3Data): CharacterRecipe {
+  const { detail: D, ext: _e, ...v1 } = r;
+  const x = (k: ExtKey) => ext3(r, k);
+  return {
+    ...v1,
+    face: { ...v1.face, skull: { length: x("skullLength"), breadth: x("skullBreadth"), height: x("skullHeight"), round: x("crownRound") } },
+    body: { neckLength: x("neckLength"), neckForward: 0, belly: x("belly"), chestSoft: x("chestSoft") },
+    look: {
+      ...v1.look,
+      headwear: { ...v1.look.headwear, crown: D.headwear.crown, top: D.headwear.top, perch: x("hatPerch"), diameter: x("hatDiameter") },
+      beardZones: { grey: [...D.beard.grey] as RGB8, edge: D.beard.edge },
+      browGroom: { density: D.brows.density, hair: D.brows.hair, strands: x("browHair") },
+    },
+    wardrobe: { ...v1.wardrobe, cling: 0, scoop: 0 },
+    mint: { ...v1.mint, expression: { ...v1.mint.expression, smirk: x("smirk"), lidRaise: x("lidRaise"), browLift: x("browLift") } },
+  };
+}
+/** Format 2 read as format 3 (no ext controls). */
+export function upgradeV2(r: CharacterRecipeV2Data): CharacterRecipeV3Data {
+  return { ...r, ext: [] };
+}
+/** Format 1 read as format 2: the detail its fields imply (the fez's crown from `height`, the moustache's darker share
+ *  from `moustacheDark`, the renderer's default brows). */
+export function upgradeV1(r: CharacterRecipeV1Data): CharacterRecipeV2Data {
   const g = r.look.facial.grey;
   const q = (v: number, step: number) => Math.round(v / step) * step;
-  return upgradeV2({
+  return {
     ...r,
     detail: {
       headwear: { crown: q(0.085 + 0.06 * r.look.headwear.height, 0.0025), top: q(0.8, 1 / 64) },
       beard: { grey: [q(g * (1 - r.look.facial.moustacheDark), 1 / 32), g, g], edge: 0.5 },
       brows: { density: 0, hair: 1 },
     },
-  });
-}
-/** Format 2 read as the current recipe: no ext controls. */
-export function upgradeV2(r: CharacterRecipeV2Data): CharacterRecipe {
-  return { ...r, ext: [] };
+  };
 }
 
-/** every format this decoder reads (append: a new format is a new schema; the old ones stay) */
-const FORMATS: Record<number, (b: Uint8Array) => CharacterRecipe> = {
-  1: (b) => upgradeV1(decodeRaw(CharacterRecipeV1, b)),
-  2: (b) => upgradeV2(decodeRaw(CharacterRecipeV2, b)),
-  3: (b) => decodeRaw(CharacterRecipeV3, b),
+/** Format 3 bytes (frozen; the compatibility tests and any tool that must write the old format). */
+export function encodeCharacterV3(r: CharacterRecipeV3Data): Uint8Array { return withFormat(3, encodeRaw(CharacterRecipeV3, r)); }
+/** Format 2 bytes (frozen). */
+export function encodeCharacterV2(r: CharacterRecipeV2Data): Uint8Array { return withFormat(2, encodeRaw(CharacterRecipeV2, r)); }
+/** Format 1 bytes (frozen). */
+export function encodeCharacterV1(r: CharacterRecipeV1Data): Uint8Array { return withFormat(1, encodeRaw(CharacterRecipeV1, r)); }
+export function withFormat(format: number, body: Uint8Array): Uint8Array {
+  const out = new Uint8Array(body.length + 1);
+  out[0] = format;
+  out.set(body, 1);
+  return out;
+}
+/** Formats 1-3 (frozen) read as the view. Format 4 is pins.ts. */
+export const LEGACY_FORMATS: Record<number, (b: Uint8Array) => CharacterRecipe> = {
+  1: (b) => upgradeV3(upgradeV2(upgradeV1(decodeRaw(CharacterRecipeV1, b)))),
+  2: (b) => upgradeV3(upgradeV2(decodeRaw(CharacterRecipeV2, b))),
+  3: (b) => upgradeV3(decodeRaw(CharacterRecipeV3, b)),
 };
-export const CURRENT_FORMAT = 3;
-
-export function encodeCharacter(r: CharacterRecipe): Uint8Array {
-  const body = encodeRaw(CharacterRecipeV3, r);
-  const out = new Uint8Array(body.length + 1);
-  out[0] = CURRENT_FORMAT;
-  out.set(body, 1);
-  return out;
-}
-/** Format 2 bytes (the compatibility tests). */
-export function encodeCharacterV2(r: CharacterRecipeV2Data): Uint8Array {
-  const body = encodeRaw(CharacterRecipeV2, r);
-  const out = new Uint8Array(body.length + 1);
-  out[0] = 2;
-  out.set(body, 1);
-  return out;
-}
-/** Format 1 bytes (kept for the compatibility tests and any tool that must write the old format). */
-export function encodeCharacterV1(r: CharacterRecipeV1Data): Uint8Array {
-  const body = encodeRaw(CharacterRecipeV1, r);
-  const out = new Uint8Array(body.length + 1);
-  out[0] = 1;
-  out.set(body, 1);
-  return out;
-}
-export function decodeCharacter(bytes: Uint8Array): CharacterRecipe {
-  const read = FORMATS[bytes[0]!];
-  if (!read) throw new Error(`custom-character: unknown recipe format ${bytes[0]}`);
-  return read(bytes.subarray(1));
-}
-/** Is this a custom-character recipe (the gallery resolver's sniff): a known format byte that decodes cleanly. */
-export function isCharacterRecipe(bytes: Uint8Array): boolean {
-  try { return decodeCharacter(bytes).kind === "keel.character.custom"; } catch { return false; }
-}
 
 // ------------------------------------------------------------------ colour + value helpers
 export const toRgb8 = (c: readonly number[]): [number, number, number] => c.map((v) => Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.max(0, v)) * 255)))) as [number, number, number];

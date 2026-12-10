@@ -4,6 +4,7 @@
 // Saved characters (SKYWAY's Her and Him) declare their own recipes in their game, not here.
 import type { Pack, Primitive } from "../types.ts";
 import { recipe } from "./util.ts";
+import { BODY_SLOTS } from "./slots.ts";
 
 const O = "anatomy";
 const P = (id: string, node: string, lo: number, hi: number, unit: string, d: string): Primitive => ({
@@ -40,6 +41,7 @@ export const BODY_PACK: Pack = {
     { id: "body.proportion.drivers", node: "body.proportion", owner: O, type: { kind: "json", shape: "{ segmentId: metres | { z } | { value, outlier: true, reason } }" }, stage: "body.proportion",
       default: { any: { kind: "const", value: {} } },
       description: "segment drivers: a length in metres, { z } in SD given size, or a flagged outlier with a reason; linked segments follow through the bands' correlations and links", vis128: "medium", tier: "core" },
+    ...BODY_SLOTS,
   ],
   recipes: [
     ...["slim", "athletic", "curvy-soft", "heavy", "tall-lean", "short-stocky"].map((b) => recipe("body.base", b, O, `${b.replace("-", " ")} base body`, { "body.base": b }, { features: [`${b.replace("-", " ")} build`], status: "planned" })),

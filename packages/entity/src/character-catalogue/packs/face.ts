@@ -5,6 +5,7 @@
 import type { Dist, Pack, Primitive, Recipe, Value } from "../types.ts";
 import { derivePrimitives, type PrimitiveMeta } from "../derive.ts";
 import { recipe, type Mod } from "./util.ts";
+import { FACE_SLOTS } from "./slots.ts";
 
 const O = "face-variety";
 const REGION: Record<string, string> = {
@@ -40,6 +41,7 @@ export function facePack(Fc: Mod, samples = 60): Pack {
   const primitives: Primitive[] = [
     ...derivePrimitives({ section: "face", owner: O, samples: faces, meta: META, node: nodeOf, stage: stageOf }),
     ...derivePrimitives({ section: "skin", owner: O, samples: skins, meta: META, node: nodeOf, stage: stageOf, leaves: [/^skin\.tone$/] }),
+    ...FACE_SLOTS,
   ];
   const R: Recipe[] = [];
   const bias = (z: Record<string, number>): Record<string, Dist> => Object.fromEntries(Object.entries(z).map(([f, k]) => { const r = Fc.FIELD_RANGES[f]; return [`face.var.${f}`, { kind: "normal", mean: k * r.sd, sd: r.sd }]; }));

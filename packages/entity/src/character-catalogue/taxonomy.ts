@@ -76,7 +76,8 @@ export const TAXONOMY_NODES: readonly TaxonomyNode[] = [
   // ---------------------------------------------------------------- accessories
   N("accessories", "Accessories", "look-variety", "none", "Eyewear, headwear, jewellery: worn over the character's own body and hair."),
   N("accessories.eyewear", "Eyewear", "look-variety", "one", "Glasses or sunglasses: shape, frame finish, lens, size, fitted to the face.", ["glasses or not", "frame shape", "frame colour", "tinted or mirrored lenses"], { optional: true }),
-  N("accessories.headwear", "Headwear", "look-variety", "one", "Cap, beanie or none (the hair engineer compresses the groom under it).", ["a hat and its kind"], { optional: true }),
+  N("accessories.headwear", "Headwear", "look-variety", "one", "Cap, beanie, fez or none (the hair engineer compresses the groom under it); a fitted hat's crown, perch and diameter.", ["a hat and its kind", "how high and far back it sits"], { optional: true }),
+  N("accessories.prop", "Held prop", "look-variety", "one", "A signature prop carried in one hand (a bread knife, a cleaver): the KEEL held-prop registry's entry and its grip.", ["something held in the hand", "how it is gripped"], { optional: true }),
   // jewellery (SYSTEM.md §10): one family of generative accessory programs; named variants are ranges of one primitive
   // (a hoop is a diameter range); where an item rests is simulated against the outer shell, never authored
   N("accessories.jewellery", "Jewellery", "jewellery", "none", "Earrings, piercings, necklaces, bracelets, rings and watches: generative programs of size, gauge, metal, stones and mass, resting on the outer shell (accessory over outer).", ["earrings", "piercings", "necklace", "bracelets", "rings", "a watch"]),
@@ -91,6 +92,10 @@ export const TAXONOMY_NODES: readonly TaxonomyNode[] = [
   N("performance", "Performance", "idle", "none", "How the character moves: idle personality, gait."),
   N("performance.idle", "Idle personality", "idle", "one", "Seeded idle personality: how restless, curious, fidgety, how quickly they tire.", ["calm or restless", "fidgety"], { optional: true }),
   N("performance.gait", "Gait", "gait", "one", "Walk style (planned).", ["stride", "arm swing"], { optional: true }),
+  N("performance.expression", "Held expression", "idle", "none", "The face a character holds at rest or in its mint pose: brows up, eyes wide, mouth open, a smile or a one-sided smirk.", ["raised brows", "wide eyes", "a half smile"]),
+  N("performance.signature", "Signature idles", "idle", "many", "Idles a character is known for, with weights over the shared idle library (a knife flourish, a hat adjust, a hand wipe, a shrug).", ["a habitual gesture"]),
+  // ---------------------------------------------------------------- presentation (the mint art's staging, not the person)
+  N("presentation", "Presentation", "presentation", "none", "How the character is staged for its mint art: pose, scene, camera, light and head angle."),
 ];
 
 /** The taxonomy as a pack (the registry starts from it; generator packs add primitives and recipes to its nodes). */

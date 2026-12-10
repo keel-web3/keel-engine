@@ -14,11 +14,13 @@ import { PIERCINGS_PACK, PIERCING_SITES, PIERCING_KINDS, STYLE_CLUSTERS, CLUSTER
 import { NECKLACE_LAYER_PACK, legalNecklaceLayers, NECKLACE_LAYER_STATES, CHOKER_MAX_LENGTH, LAYER_OVER_BY_DESIGN, LAYER_CLUSTER_TILT } from "./necklace-layer.ts";
 import { FOOTWEAR_POOL_PACK, FOOTWEAR_FAMILIES, HER_SHOE_POOL, SOLE_STYLES, CLOSURES, POOL_MATERIALS } from "./footwear-pool.ts";
 import type { Mod } from "./util.ts";
+import { PERFORMANCE_SLOTS_PACK, BODY_SLOTS, FACE_SLOTS, LOOK_SLOTS, WARDROBE_SLOTS } from "./slots.ts";
+export { PERFORMANCE_SLOTS_PACK, BODY_SLOTS, FACE_SLOTS, LOOK_SLOTS, WARDROBE_SLOTS };
 
 export { NECKLACE_LAYER_PACK, legalNecklaceLayers, NECKLACE_LAYER_STATES, CHOKER_MAX_LENGTH, LAYER_OVER_BY_DESIGN, LAYER_CLUSTER_TILT };
 export { lookPack, hairPack, footwearPack, facePack, idlePack, BODY_PACK, WARDROBE_PACK, FOOTWEAR_POOL_PACK, FOOTWEAR_FAMILIES, HER_SHOE_POOL, SOLE_STYLES, CLOSURES, POOL_MATERIALS, PIERCINGS_PACK, PIERCING_SITES, PIERCING_KINDS, STYLE_CLUSTERS, CLUSTER_TATTOO_AFFINITY, JEWELLERY_MATERIALS, STONES, SETTINGS, RING_STYLES, CROSSOVER, CLUSTER_WEIGHTS, CLUSTER_AGE_SCALE, SITE_RATES, BUILT_SITES, SOURCED_AGGREGATES };
 export interface GeneratorModules { readonly look?: Mod; readonly hair?: Mod; readonly footwear?: Mod; readonly face?: Mod; readonly idle?: Mod }
 export function standardPacks(m: GeneratorModules): Pack[] {
-  return [TAXONOMY, BODY_PACK, WARDROBE_PACK, FOOTWEAR_POOL_PACK, PIERCINGS_PACK, NECKLACE_LAYER_PACK, ...(m.look ? [lookPack(m.look)] : []), ...(typeof m.look?.tattooPack === "function" ? [m.look.tattooPack() as Pack] : []), ...(m.hair ? [hairPack(m.hair)] : []), ...(m.footwear ? [footwearPack(m.footwear)] : []), ...(m.face ? [facePack(m.face)] : []), ...(m.idle ? [idlePack(m.idle)] : [])];
+  return [TAXONOMY, BODY_PACK, WARDROBE_PACK, FOOTWEAR_POOL_PACK, PERFORMANCE_SLOTS_PACK, PIERCINGS_PACK, NECKLACE_LAYER_PACK, ...(m.look ? [lookPack(m.look)] : []), ...(typeof m.look?.tattooPack === "function" ? [m.look.tattooPack() as Pack] : []), ...(m.hair ? [hairPack(m.hair)] : []), ...(m.footwear ? [footwearPack(m.footwear)] : []), ...(m.face ? [facePack(m.face)] : []), ...(m.idle ? [idlePack(m.idle)] : [])];
 }
 export const standardCatalogue = (m: GeneratorModules): Catalogue => createCatalogue(standardPacks(m));

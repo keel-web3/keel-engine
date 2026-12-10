@@ -7,6 +7,7 @@ import { fnv1a32 } from "@keel-engine/core";
 import { sha256, toHex } from "@keel-engine/codec";
 import { choiceStream } from "../species.ts";
 import { checkPopulation, populationHash, solve, type Driver, type Population, type ProportionRecord } from "../proportion.ts";
+import type { RollGate } from "./assets.ts";
 import type { CharacterDoc, Condition, Dist, Frame, Generator, Issue, Pack, Primitive, Prior, PriorRow, FlagRow, Recipe, Resolved, Source, TaxonomyNode, Value } from "./types.ts";
 
 // ---------------------------------------------------------------- canonical JSON, equality, paths
@@ -161,7 +162,14 @@ function priorProblems(p: Prior | undefined): string[] {
   return typeof v === "string" && v.trim() ? [] : [`${keys[0]} must be a non-empty source`];
 }
 
-export function createCatalogue(packs: readonly Pack[]): Catalogue {
+export interface CatalogueOptions {
+  /** the collection's attribute sets and asset flags (assets.ts): with a gate, a seed draws only what is registered at
+   *  the document's attributeSet version (default 1) and allowed to be picked at random; without one, every live
+   *  recipe with rarity > 0 and every defaulted primitive (the catalogue's legacy, unversioned behaviour) */
+  readonly gate?: RollGate;
+}
+export function createCatalogue(packs: readonly Pack[], opts: CatalogueOptions = {}): Catalogue {
+  const gate = opts.gate;
   const problems: string[] = [];
   const nodes: TaxonomyNode[] = [], prims: Primitive[] = [], recipes: Recipe[] = [], gens: Generator[] = [];
   const nodeBy = new Map<string, TaxonomyNode>(), primBy = new Map<string, Primitive>(), recipeBy = new Map<string, Recipe>(), latest = new Map<string, Recipe>();
@@ -347,11 +355,16 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
     const values = new Map<string, Value>(), sources = new Map<string, Source>(), order: string[] = [];
     const seen = new Set<string>(); const addOrder = (p: string) => { if (!seen.has(p)) { seen.add(p); order.push(p); } };
     const seed = doc.seed === null ? null : seedArg(doc.seed);
+    const attrV = doc.attributeSet ?? 1;
+    if (gate && attrV > gate.index.latest) issues.push({ level: "error", where: "attributeSet", message: `version ${attrV} is not published (latest ${gate.index.latest})` });
     // 1. seeded picks for nodes no generator seeds
     if (seed !== null) {
       for (const n of nodes) {
         if (n.pick !== "one" || n.id in picks || generatorBacked(n.id)) continue;
-        const cands = recipesOf(n.id).filter((r) => r.status === "live" && r.rarity[doc.frame] > 0 && (r.requires ?? []).every((q) => holds(q, picks, values)) && !(r.excludes ?? []).some((q) => holds(q, picks, values)));
+        const ok = (r: Recipe) => r.status === "live" && r.rarity[doc.frame] > 0 && (r.requires ?? []).every((q) => holds(q, picks, values)) && !(r.excludes ?? []).some((q) => holds(q, picks, values));
+        // (gated: the registered pool at the token's version, in registration order, each at its registered recipe
+        // version; an asset made for someone (randomPick false) never enters it)
+        const cands = gate ? gate.index.pool(n.id, attrV).map((ref) => recipe(ref)).filter((r): r is Recipe => !!r && gate.assets.get(r.id)?.randomPick !== false && ok(r)) : recipesOf(n.id).filter(ok);
         if (!cands.length) continue;
         const rs = choiceStream(seed, "pick." + n.id);
         const tot = cands.reduce((s, r) => s + r.rarity[doc.frame], 0);
@@ -375,7 +388,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
     for (const section of sectionList) {
       const g = genOrder.find((x) => x.section === section);
       if (g && seed !== null) {
-        const rec = g.seed(seed, doc.frame, assembledSoFar);
+        const rec = g.seed(seed, doc.frame, assembledSoFar, { attributeSet: attrV });
         for (const [path, v] of flatten({ [section]: rec })) { values.set(path, v); sources.set(path, { kind: "generator", owner: section }); addOrder(path); }
       }
       for (const [path, v, from] of pickValues) if (sectionOf(path) === section) setWithPresence(values, sources, path, v, { kind: "recipe", recipe: from });
@@ -391,6 +404,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
           if (sectionOf(p.id) !== section || values.has(p.id)) continue;
           const d = bias.get(p.id) ?? p.default?.[doc.frame] ?? p.default?.any;
           if (!d || p.status === "draft" || !condOk(p.when, values)) continue;
+          if (gate && !gate.index.seeded(p.id, attrV)) continue;   // (an unregistered slot takes no draw and adds no value)
           values.set(p.id, clampValue(p, draw(d, seed, p.id))); sources.set(p.id, { kind: "seed" });
         }
       }
@@ -427,7 +441,7 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
     // 5. picks a generator made, read back from its values (provenance only: nothing changes)
     if (seed !== null) for (const n of nodes) {
       if (n.pick !== "one" || n.id in picks || !generatorBacked(n.id)) continue;
-      const best = nearest(n.id, values);
+      const best = nearest(n.id, values, attrV);
       if (best) { picks[n.id] = best; pickSource[n.id] = "inferred"; }
     }
     const res: Resolved = { doc, picks, pickSource, values, sources, order, issues };
@@ -436,9 +450,11 @@ export function createCatalogue(packs: readonly Pack[]): Catalogue {
   }
 
   /** The node's recipe that agrees with the most values (ties: the earlier registered). */
-  function nearest(node: string, values: ReadonlyMap<string, Value>): string | null {
+  function nearest(node: string, values: ReadonlyMap<string, Value>, attrV = 1): string | null {
     let best: string | null = null, bestScore = 0;
-    for (const r of recipesOf(node)) {
+    // (gated: only what the token's version registers can be named in its metadata)
+    const list = gate ? gate.index.pool(node, attrV).map((ref) => recipe(ref)).filter((r): r is Recipe => !!r) : recipesOf(node);
+    for (const r of list) {
       if (r.status === "planned") continue;
       // (a mismatch costs half a match: a bob with its own length is still a bob)
       let hit = 0, miss = 0; for (const [path, v] of expand(`${r.id}@${r.version}`)) { if (values.has(path) && same(values.get(path), v)) hit++; else miss++; }

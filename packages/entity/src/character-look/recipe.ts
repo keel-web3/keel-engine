@@ -51,13 +51,19 @@ export interface MakeupLook {
 }
 
 /** Headwear (an accessory over the existing groom: the hair under it is the character's own, never rebuilt). */
-export const HEADWEAR_KINDS = ["none", "cap", "beanie"] as const;
+export const HEADWEAR_KINDS = ["none", "cap", "beanie", "fez"] as const;
 export type HeadwearKind = (typeof HEADWEAR_KINDS)[number];
 export interface HeadwearLook {
   readonly kind: HeadwearKind;
   /** the crown / knit colour (linear) */
   readonly colour: RGB;
+  /** a fitted hat's proportions (the fez; absent: the kind's own) */
+  readonly fit?: HeadwearFit | undefined;
 }
+/** A fitted hat on the character's own skull: crown height (m), the top's radius over the rim's, the rim's depth below
+ *  the skull top along the hat's axis (m; 0 = the crown's default), the rim diameter's scale (fraction), tipped back
+ *  and tilted to the side (deg). */
+export interface HeadwearFit { readonly crown: number; readonly top: number; readonly perch: number; readonly diameter: number; readonly back: number; readonly tilt: number }
 /** How the beard relates to the scalp hair (seeded; a commission pins facial directly). */
 export const BEARD_RELATIONS = ["match", "darker", "grey-salted", "dyed"] as const;
 export type BeardRelation = (typeof BEARD_RELATIONS)[number];
@@ -448,7 +454,8 @@ export function lookStages(look: CharacterLook): { material: string; nails: stri
   const e = look.eyewear;
   return {
     material: h8([look.hair, look.eyes, look.hands.polish, look.toePolish, look.makeup, e ? [e.frame, e.metal ?? null, e.lens] : null, look.headwear?.colour ?? null]),
-    headwear: h8(look.headwear?.kind ?? null),
+    // (a fitted hat's proportions re-key the stage; without one the key is the kind's alone, as it always was)
+    headwear: h8(look.headwear?.fit ? [look.headwear.kind, look.headwear.fit] : look.headwear?.kind ?? null),
     jewellery: jewelleryStages(look.jewellery),
     // (the chain sim and its mesh; its metal colour rides here too: one small mesh, rebuilt with it)
     necklace: necklaceKey(look.necklace ?? null) + h8(look.necklace?.metal ?? null),

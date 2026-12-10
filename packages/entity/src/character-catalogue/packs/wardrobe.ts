@@ -2,6 +2,7 @@
 // resolvable but never seeded; outfits compose garments by layer.
 import type { Pack, Primitive } from "../types.ts";
 import { recipe } from "./util.ts";
+import { WARDROBE_SLOTS } from "./slots.ts";
 
 const O = "wardrobe";
 const G = (id: string, node: string, values: string[], d: string): Primitive => ({ id, node, owner: O, type: { kind: "enum", values }, stage: "wardrobe.drape", description: d, vis128: "high", tier: "core" });
@@ -31,6 +32,7 @@ export const WARDROBE_PACK: Pack = {
       vis128: "high", tier: "core",
       allowed: [{ path: "wardrobe.bottom.fit", in: ["straight", "baggy"], values: ["over-break", "stack"] }],
       valid: { rule: "tucked only for skinny or slim fit with a shaft at least as high as the ankle and a shaft inner radius >= the pant hem radius + wall + 2 mm; straight and baggy (9.x: relaxed, built as straight) are always over (break or stack) and their hem opening must clear the shaft or vamp + wall + 2 mm; otherwise the hem stacks (shortens and folds) and never penetrates (SYSTEM.md 9.x)", checker: "SKYWAY src/pant-fit.ts Driver.pants() (fit, hem radius, wall) against the footwear shaft; the fit rule is also checked by resolve (allowed)" } },
+    ...WARDROBE_SLOTS,
   ],
   recipes: [
     recipe("wardrobe.top", "tee", O, "crew-neck tee", { "wardrobe.top.program": "tee", "wardrobe.top.ease": 5, "wardrobe.top.sleeveLen": 13 }, { layer: 1, status: "draft", features: ["short-sleeve crew-neck"] }),

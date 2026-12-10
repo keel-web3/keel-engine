@@ -2,6 +2,7 @@
 export * from "./types.ts";
 export * from "./taxonomy.ts";
 export * from "./registry.ts";
+export * from "./assets.ts";
 export * from "./derive.ts";
 export * from "./document.ts";
 export * from "./distance.ts";
