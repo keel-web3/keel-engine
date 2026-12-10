@@ -37,6 +37,8 @@ export const PROP_VARIANTS4 = [...PROP_VARIANTS, "bread-wavy"] as const;
 /** the idle library: KEEL's fidgets, then the signature ones (added to the idle layers as characters need them) */
 export const IDLES = [...IDLE_FIDGETS, "prop-flourish", "hat-adjust", "wipe-hands", "shrug"] as const;
 export const MINT_POSES = ["stand", "prop-up"] as const;
+/** format 4's mint poses (formats 1-3 frozen on MINT_POSES; append-only) */
+export const MINT_POSES4 = [...MINT_POSES, "yell"] as const;
 export const MINT_SCENES = ["studio", "kebab-shop"] as const;
 export const MINT_CAMERAS = ["three-quarter", "front"] as const;
 export const MINT_LIGHTS = ["studio", "shop-warm"] as const;
@@ -221,10 +223,15 @@ export interface CharacterRecipe {
   };
   readonly prop: Omit<V1["prop"], "variant"> & { readonly variant: (typeof PROP_VARIANTS4)[number] };
   readonly idles: V1["idles"];
-  readonly mint: Omit<V1["mint"], "expression"> & {
+  readonly mint: Omit<V1["mint"], "expression" | "pose"> & {
+    readonly pose: (typeof MINT_POSES4)[number];
     readonly expression: V1["mint"]["expression"] & {
       /** a one-sided smile (+ the character's left corner), the upper lids raised (0 .. 1), the brows' lift (m) */
       readonly smirk: number; readonly lidRaise: number; readonly browLift: number;
+      /** [appended, format 4] shared expression shapes (0 .. 1, 0 none): the brows lowered and drawn together (the
+       *  corrugator), the brows raised high, the nose wrinkled, the mouth squared wide (a yell: the jaw dropped, the upper
+       *  lip raised, the lower depressed), the lips rounded into an "O", and the teeth and mouth's interior shown */
+      readonly browLower: number; readonly browRaise: number; readonly noseWrinkle: number; readonly mouthSquare: number; readonly mouthO: number; readonly teeth: number;
     };
   };
 }
@@ -248,7 +255,7 @@ export function upgradeV3(r: CharacterRecipeV3Data): CharacterRecipe {
       browGroom: { density: D.brows.density, hair: D.brows.hair, strands: x("browHair") },
     },
     wardrobe: { ...v1.wardrobe, cling: 0, scoop: 0 },
-    mint: { ...v1.mint, expression: { ...v1.mint.expression, smirk: x("smirk"), lidRaise: x("lidRaise"), browLift: x("browLift") } },
+    mint: { ...v1.mint, expression: { ...v1.mint.expression, smirk: x("smirk"), lidRaise: x("lidRaise"), browLift: x("browLift"), browLower: 0, browRaise: 0, noseWrinkle: 0, mouthSquare: 0, mouthO: 0, teeth: 0 } },
   };
 }
 /** Format 2 read as format 3 (no ext controls). */

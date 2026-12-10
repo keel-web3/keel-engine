@@ -24,7 +24,7 @@ function asV3(r: CharacterRecipe): CharacterRecipeV3Data {
   const { crown, top, perch: _p, diameter: _d, ...hw } = r.look.headwear;
   const { beardZones: bz, browGroom: bg, ...look } = r.look;
   const { cling: _c, scoop: _s, ...wardrobe } = r.wardrobe;
-  const { smirk: _a, lidRaise: _b, browLift: _e, ...expression } = r.mint.expression;
+  const { smirk: _a, lidRaise: _b, browLift: _e, browLower: _x1, browRaise: _x2, noseWrinkle: _x3, mouthSquare: _x4, mouthO: _x5, teeth: _x6, ...expression } = r.mint.expression;
   const { skull: _k, philtrum: _ph, iris: _ir, caricature: _ca, ...face } = r.face;
   const { weathered: _w, ...skin } = r.skin;
   return { ...rest, face, skin, look: { ...look, headwear: hw }, wardrobe, mint: { ...r.mint, expression }, detail: { headwear: { crown, top }, beard: { grey: bz.grey, edge: bz.edge }, brows: { density: bg.density, hair: bg.hair } }, ext } as never;

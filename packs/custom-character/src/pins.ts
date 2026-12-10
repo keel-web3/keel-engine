@@ -13,7 +13,7 @@
 import { array, constant, decodeRaw, encodeRaw, named, string, struct, varuint } from "@keel-engine/codec/runtime";
 import { FACE_FIELDS, NECK_FIELDS } from "@keel-engine/entity/character-face";
 import { BEARDS, BEARD_TEXTURES, CUTS } from "@keel-engine/entity/character-hair";
-import { BASES, EYEWEAR, HEADWEAR, IDLES, LEGACY_FORMATS, MINT_CAMERAS, MINT_LIGHTS, MINT_POSES, MINT_SCENES, PROPS, PROP_VARIANTS4, TOPS4, withFormat, type CharacterRecipe } from "./recipe.ts";
+import { BASES, EYEWEAR, HEADWEAR, IDLES, LEGACY_FORMATS, MINT_CAMERAS, MINT_LIGHTS, MINT_POSES4, MINT_SCENES, PROPS, PROP_VARIANTS4, TOPS4, withFormat, type CharacterRecipe } from "./recipe.ts";
 
 // ------------------------------------------------------------------ quantisers (value <-> unsigned integer code)
 type Q =
@@ -137,7 +137,7 @@ const CORE: readonly (readonly [string, Q, { get(r: CharacterRecipe): unknown; s
   ["accessories.prop.hand", en(["right", "left"]), at("prop.hand")],
 ];
 const LATER: typeof CORE = [
-  ["presentation.pose", en(MINT_POSES), at("mint.pose")],
+  ["presentation.pose", en(MINT_POSES4), at("mint.pose")],
   ["presentation.scene", en(MINT_SCENES), at("mint.scene")],
   ["presentation.camera", en(MINT_CAMERAS), at("mint.camera")],
   ["presentation.light", en(MINT_LIGHTS), at("mint.light")],
@@ -164,6 +164,13 @@ const LATER: typeof CORE = [
   ["body.arm.length", fx(-0.06, 0.1, 0.0005), at("body.armLength")],
   ["body.arm.muscle", U5, at("body.armMuscle")],
   ["skin.marks.weathered", U5, at("skin.weathered")],
+  // (2026-12-10, Kebab Guy round 3: shared expression shapes and the teeth / mouth interior kit, appended, unseeded)
+  ["performance.expression.browLower", U5, at("mint.expression.browLower")],
+  ["performance.expression.browRaise", U5, at("mint.expression.browRaise")],
+  ["performance.expression.noseWrinkle", U5, at("mint.expression.noseWrinkle")],
+  ["performance.expression.mouthSquare", U5, at("mint.expression.mouthSquare")],
+  ["performance.expression.mouthO", U5, at("mint.expression.mouthO")],
+  ["performance.expression.teeth", U5, at("mint.expression.teeth")],
 ];
 
 function buildSlots(): Slot[] {
@@ -201,7 +208,7 @@ export const DEFAULT_RECIPE: CharacterRecipe = deepFreeze({
   wardrobe: { top: "him-tee-crew", colour: [228, 228, 228], wear: 0, cling: 0, scoop: 0 },
   prop: { kind: "none", variant: "bread", scale: 1, handle: [26, 26, 26], hand: "right" },
   idles: [],
-  mint: { pose: "stand", scene: "studio", camera: "three-quarter", light: "studio", expression: { brows: 0, eyes: 0, mouthOpen: 0, smile: 0, smirk: 0, lidRaise: 0, browLift: 0 }, head: [0, 0, 0] },
+  mint: { pose: "stand", scene: "studio", camera: "three-quarter", light: "studio", expression: { brows: 0, eyes: 0, mouthOpen: 0, smile: 0, smirk: 0, lidRaise: 0, browLift: 0, browLower: 0, browRaise: 0, noseWrinkle: 0, mouthSquare: 0, mouthO: 0, teeth: 0 }, head: [0, 0, 0] },
 } as CharacterRecipe);
 function deepFreeze<T>(o: T): T { if (o && typeof o === "object") { Object.values(o).forEach(deepFreeze); Object.freeze(o); } return o; }
 

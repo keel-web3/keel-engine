@@ -52,7 +52,8 @@ export interface CharacterSpec {
   idles?: Record<string, number>;
   mint?: {
     pose?: CharacterRecipe["mint"]["pose"]; scene?: CharacterRecipe["mint"]["scene"]; camera?: CharacterRecipe["mint"]["camera"]; light?: CharacterRecipe["mint"]["light"];
-    expression?: { brows?: number; eyes?: number; mouthOpen?: number; smile?: number; smirk?: number; lidRaise?: number; browLift?: number };
+    expression?: { brows?: number; eyes?: number; mouthOpen?: number; smile?: number; smirk?: number; lidRaise?: number; browLift?: number;
+      browLower?: number; browRaise?: number; noseWrinkle?: number; mouthSquare?: number; mouthO?: number; teeth?: number };
     head?: { turn?: number; tilt?: number; nod?: number };
   };
 }
@@ -108,7 +109,8 @@ export function specToRecipe(s: CharacterSpec): CharacterRecipe {
     idles: Object.entries(s.idles ?? {}).sort(([a], [b]) => a.localeCompare(b)).slice(0, 7).map(([k, w]) => [k, Q(w, 1 / 8, 0, 4)]) as never,
     mint: {
       pose: M.pose ?? "stand", scene: M.scene ?? "studio", camera: M.camera ?? "three-quarter", light: M.light ?? "studio",
-      expression: { brows: sg(E.brows), eyes: sg(E.eyes), mouthOpen: u5(E.mouthOpen), smile: sg(E.smile), smirk: c(E.smirk), lidRaise: c(E.lidRaise), browLift: c(E.browLift) },
+      expression: { brows: sg(E.brows), eyes: sg(E.eyes), mouthOpen: u5(E.mouthOpen), smile: sg(E.smile), smirk: c(E.smirk), lidRaise: c(E.lidRaise), browLift: c(E.browLift),
+        browLower: u5(E.browLower), browRaise: u5(E.browRaise), noseWrinkle: u5(E.noseWrinkle), mouthSquare: u5(E.mouthSquare), mouthO: u5(E.mouthO), teeth: u5(E.teeth) },
       head: [M.head?.turn ?? 0, M.head?.tilt ?? 0, M.head?.nod ?? 0].map((v) => Math.max(-32, Math.min(31, Math.round(v)))) as [number, number, number],
     },
   };
