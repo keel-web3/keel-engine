@@ -47,7 +47,8 @@ export interface HeldProp {
   finish: { blade: "stainless"; handle: "polymer" | "wood" };
 }
 
-const KNIFE_GRIP = (handle: number): GripSpec => ({ kind: "power", radius: 0.0118, halfLen: handle * 0.5, along: 0 });
+// (the hand toward the bolster: the handle's centre 1.8 cm past the hand's middle toward the butt)
+const KNIFE_GRIP = (handle: number): GripSpec => ({ kind: "power", radius: 0.0118, halfLen: handle * 0.5, along: -0.018 });
 const BESIDE_CHEEK: HeldPose = { aim: [0.05, 1, -0.05], clearance: [0.03, 0.06] };
 
 /** The registry: accessories.prop/knife-<variant>. A new prop is appended here and as a recipe in the catalogue (its
