@@ -10,7 +10,7 @@ export interface NailSpec {
   readonly shape: NailShape;
   /** the free edge past the fingertip (m), fingers; 0.0002 trimmed .. 0.014 extra long */
   readonly length: number;
-  /** the thumb's free edge (m) (her 0.0055 against 0.0072 on the fingers) */
+  /** the thumb's free edge (m) (her 0.0035 against 0.0045 on the fingers) */
   readonly thumb: number;
 }
 
@@ -37,5 +37,25 @@ export function nailTip(shape: NailShape, length: number): { back: number; width
   }
 }
 
-export const HER_NAILS: NailSpec = { shape: "almond", length: 0.0072, thumb: 0.0055 };
+/**
+ * The free edge's outline on anatomical plates (SKYWAY anatomicalNails): where the close starts (m before the fingertip)
+ * and the width factor over u (0 there .. 1 the free edge's end). Unlike nailTip (the as-built plates), the shapes keep
+ * their own silhouette down to a 1 mm free edge: a square ends flat with tight corners, a squoval flat with soft corners,
+ * a round in one arc from the plate's full width.
+ */
+export function nailEdge(shape: NailShape, length: number, plateHalf: number): { back: number; width: (u: number) => number } {
+  switch (shape) {
+    case "square": return { back: 0.0004 + length * 0.25, width: (u) => 1 - 0.1 * u ** 6 };
+    case "squoval": return { back: 0.0014 + length * 0.3, width: (u) => Math.sqrt(Math.max(0, 1 - 0.92 * u ** 2.4)) };   // (soft corners that read against square's at 128 px)
+    case "round": return { back: plateHalf * 0.8, width: (u) => Math.sqrt(Math.max(0, 1 - u * u)) };
+    case "oval": return { back: plateHalf * 0.8 + length * 0.35, width: (u) => Math.sqrt(Math.max(0, 1 - u * u)) };
+    case "almond": return { back: plateHalf * 0.55 + length * 0.35, width: (u) => Math.max(0, 1 - u * u) ** 0.7 };
+    case "coffin": return { back: 0.002 + length * 0.25, width: (u) => (1 - 0.55 * u) * Math.sqrt(Math.max(0, 1 - 0.85 * u ** 16)) };
+    case "stiletto": return { back: 0.0025 + length * 0.3, width: (u) => Math.max(0, 1 - u) ** 0.85 };
+  }
+}
+
+// (her saved almond: was 7.2 / 5.5 mm on the as-built plates; the owner named oversized nails a defect, and the manager
+// replaced it with the anatomical almond at "long" (2026-12-05): SKYWAY builds her saved plates anatomically)
+export const HER_NAILS: NailSpec = { shape: "almond", length: 0.0045, thumb: 0.0035 };
 export const HIM_NAILS: NailSpec = { shape: "squoval", length: 0.0002, thumb: 0.0002 };
