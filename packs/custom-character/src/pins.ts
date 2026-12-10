@@ -13,7 +13,7 @@
 import { array, constant, decodeRaw, encodeRaw, named, string, struct, varuint } from "@keel-engine/codec/runtime";
 import { FACE_FIELDS, NECK_FIELDS } from "@keel-engine/entity/character-face";
 import { BEARDS, BEARD_TEXTURES, CUTS } from "@keel-engine/entity/character-hair";
-import { BASES, EYEWEAR, HEADWEAR, IDLES, LEGACY_FORMATS, MINT_CAMERAS, MINT_LIGHTS, MINT_POSES, MINT_SCENES, PROPS, PROP_VARIANTS, TOPS4, withFormat, type CharacterRecipe } from "./recipe.ts";
+import { BASES, EYEWEAR, HEADWEAR, IDLES, LEGACY_FORMATS, MINT_CAMERAS, MINT_LIGHTS, MINT_POSES, MINT_SCENES, PROPS, PROP_VARIANTS4, TOPS4, withFormat, type CharacterRecipe } from "./recipe.ts";
 
 // ------------------------------------------------------------------ quantisers (value <-> unsigned integer code)
 type Q =
@@ -131,7 +131,7 @@ const CORE: readonly (readonly [string, Q, { get(r: CharacterRecipe): unknown; s
   ["wardrobe.top.colour", RGB, at("wardrobe.colour")],
   ["wardrobe.top.wear", U5, at("wardrobe.wear")],
   ["accessories.prop.kind", en(PROPS), at("prop.kind")],
-  ["accessories.prop.variant", en(PROP_VARIANTS), at("prop.variant")],
+  ["accessories.prop.variant", en(PROP_VARIANTS4), at("prop.variant")],
   ["accessories.prop.scale", fx(0.5, 2, 1 / 32), at("prop.scale")],
   ["accessories.prop.handle", RGB, at("prop.handle")],
   ["accessories.prop.hand", en(["right", "left"]), at("prop.hand")],

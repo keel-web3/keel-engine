@@ -19,21 +19,28 @@ export interface GripSpec {
   halfLen: number;
   /** where the hand sits along the handle (m from its centre, + toward the working end; 0 centred) */
   along: number;
+  /** [appended] the thumb: wrapped over the fingers (absent), or laid along the handle's side toward the bolster */
+  thumb?: "wrap" | "along";
 }
 
 /** The pose a held prop is shown in: its axis aimed `up` (driver space), beside the face at a clearance (m). */
 export interface HeldPose {
   aim: [number, number, number];
   clearance: [number, number];
+  /** [appended] the tip's height over the brows (m; absent +0.01): a short blade held up from the chest tips lower */
+  tip?: number;
 }
 
 export interface KnifeShape {
   /** blade length, width at the heel and toward the tip, the tip's taper (0 none .. 1), rounded tip, serrations */
   L: number; w0: number; w1: number; tip: number; round?: boolean;
-  serr?: { pitch: number; depth: number };
+  serr?: { pitch: number; depth: number; /** [appended] rounded waves (a sine) rather than pointed scallops */ wave?: boolean };
   curve: number;
   /** the handle's length (m) */
   handle: number;
+  /** [appended] a short bolster's length (m; absent: the 12 mm collar), the handle's rivets (count, along its flat),
+   *  a flat slab handle's thickness over its depth (absent: the round grip's oval) */
+  bolster?: number; rivets?: number; slab?: number;
 }
 
 export interface HeldProp {
@@ -44,12 +51,14 @@ export interface HeldProp {
   grip: GripSpec;
   pose: HeldPose;
   /** materials: the working part's finish and the handle's */
-  finish: { blade: "stainless"; handle: "polymer" | "wood" };
+  finish: { blade: "stainless" | "brushed"; handle: "polymer" | "wood" };
 }
 
 // (the hand toward the bolster: the handle's centre 1.8 cm past the hand's middle toward the butt)
-const KNIFE_GRIP = (handle: number): GripSpec => ({ kind: "power", radius: 0.0118, halfLen: handle * 0.5, along: -0.018 });
+const KNIFE_GRIP = (handle: number, radius = 0.0118, along = -0.018, thumb?: "along"): GripSpec => ({ kind: "power", radius, halfLen: handle * 0.5, along, ...(thumb ? { thumb } : {}) });
 const BESIDE_CHEEK: HeldPose = { aim: [0.05, 1, -0.05], clearance: [0.03, 0.06] };
+// (a 21 cm blade with its tip at the brows put the fist at the chin and the elbow out level with the shoulder)
+const BESIDE_CHEEK_LOW: HeldPose = { ...BESIDE_CHEEK, tip: -0.07 };
 
 /** The registry: accessories.prop/knife-<variant>. A new prop is appended here and as a recipe in the catalogue (its
  *  randomPick and attribute-set registration decide whether a random mint can roll it). */
@@ -62,6 +71,11 @@ export const HELD_PROPS: readonly HeldProp[] = [
     shape: { L: 0.19, w0: 0.085, w1: 0.09, tip: 0.05, curve: 0, handle: 0.12 }, grip: KNIFE_GRIP(0.12) },
   { id: "knife-chef", kind: "knife", variant: "chef", finish: { blade: "stainless", handle: "polymer" }, pose: BESIDE_CHEEK,
     shape: { L: 0.22, w0: 0.048, w1: 0.004, tip: 0, curve: 0.01, handle: 0.12 }, grip: KNIFE_GRIP(0.12) },
+  // (appended 2026-12-10: a household bread knife, ref Kebab Guy: a 21 cm blade with 13 big wavy scallops and a rounded
+  // tip, brushed steel, a short bolster and a slim black riveted slab handle; the hand right behind the bolster)
+  { id: "knife-bread-wavy", kind: "knife", variant: "bread-wavy", finish: { blade: "brushed", handle: "polymer" }, pose: BESIDE_CHEEK_LOW,
+    shape: { L: 0.21, w0: 0.03, w1: 0.028, tip: 0, round: true, serr: { pitch: 0.0158, depth: 0.0026, wave: true }, curve: 0, handle: 0.112, bolster: 0.008, rivets: 3, slab: 0.62 },
+    grip: KNIFE_GRIP(0.112, 0.0105, 0.012, "along") },
 ];
 
 export function heldProp(kind: string, variant: string): HeldProp | null {
@@ -69,6 +83,6 @@ export function heldProp(kind: string, variant: string): HeldProp | null {
 }
 
 /** The grip at a scale: the capsule the hand closes on (m). */
-export function gripAt(p: HeldProp, scale: number): { radius: number; halfLen: number; along: number } {
-  return { radius: p.grip.radius * scale, halfLen: p.grip.halfLen * scale, along: p.grip.along * scale };
+export function gripAt(p: HeldProp, scale: number): { radius: number; halfLen: number; along: number; thumb?: "wrap" | "along" } {
+  return { radius: p.grip.radius * scale, halfLen: p.grip.halfLen * scale, along: p.grip.along * scale, ...(p.grip.thumb ? { thumb: p.grip.thumb } : {}) };
 }

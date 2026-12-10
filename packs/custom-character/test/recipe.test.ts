@@ -84,8 +84,8 @@ test("formats 1-3 are frozen: schema ids pinned", () => {
 
 test("format 3 bytes decode into the view and re-encode as the same pins", () => {
   for (const s of specs()) {
-    // (format 3 had no cling, scoop, head-forward, a-shirt, philtrum, iris size or caricature: those are format 4 pins)
-    const r0 = specToRecipe(s), r = { ...r0, face: { ...r0.face, philtrum: 0, iris: 1, caricature: 1 }, body: { ...r0.body, neckForward: 0, shoulderWidth: 0, armLength: 0, armMuscle: 0 }, skin: { ...r0.skin, weathered: 0 }, wardrobe: { ...r0.wardrobe, top: (r0.wardrobe.top === "a-shirt" ? "him-tank" : r0.wardrobe.top) as never, cling: 0, scoop: 0 } };
+    // (format 3 had no cling, scoop, head-forward, a-shirt, philtrum, iris size, caricature or the bread-wavy knife: those are format 4 pins)
+    const r0 = specToRecipe(s), r = { ...r0, face: { ...r0.face, philtrum: 0, iris: 1, caricature: 1 }, body: { ...r0.body, neckForward: 0, shoulderWidth: 0, armLength: 0, armMuscle: 0 }, skin: { ...r0.skin, weathered: 0 }, prop: { ...r0.prop, variant: (r0.prop.variant === "bread-wavy" ? "bread" : r0.prop.variant) as never }, wardrobe: { ...r0.wardrobe, top: (r0.wardrobe.top === "a-shirt" ? "him-tank" : r0.wardrobe.top) as never, cling: 0, scoop: 0 } };
     const b3 = encodeCharacterV3(asV3(r));
     assert.equal(b3[0], 3);
     assert.deepEqual(decodeCharacter(b3), r);

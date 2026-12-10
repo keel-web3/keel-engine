@@ -52,7 +52,7 @@ export const LOOK_SLOTS: readonly Primitive[] = [
   num("look.headwear.perch", "accessories.headwear", "look-variety", "look.headwear", -0.02, 0.08, "m", "the rim's depth below the skull top along the hat's axis (m; 0 the crown's default)"),
   num("look.headwear.diameter", "accessories.headwear", "look-variety", "look.headwear", -0.4, 0.4, "fraction", "the rim diameter's scale over the fitted rim (fraction)"),
   en("accessories.prop.kind", "accessories.prop", "look-variety", "look.material", ["none", "knife"], "the held prop's kind (the held-prop registry's entry)"),
-  en("accessories.prop.variant", "accessories.prop", "look-variety", "look.material", ["bread", "doner", "cleaver", "chef"], "the prop's variant (a knife's blade)"),
+  en("accessories.prop.variant", "accessories.prop", "look-variety", "look.material", ["bread", "doner", "cleaver", "chef", "bread-wavy"], "the prop's variant (a knife's blade; append-only)"),
   num("accessories.prop.scale", "accessories.prop", "look-variety", "look.material", 0.5, 2, "x", "the prop's size over its registry size"),
   { id: "accessories.prop.handle", node: "accessories.prop", owner: "look-variety", type: { kind: "rgb" }, stage: "look.material", description: "the prop handle's colour (linear)", vis128: "medium", tier: "core" },
   en("accessories.prop.hand", "accessories.prop", "look-variety", "look.material", ["right", "left"], "the hand that holds it"),
@@ -85,5 +85,6 @@ export const PERFORMANCE_SLOTS_PACK: Pack = {
   recipes: [
     recipe("accessories.prop", "none", "look-variety", "empty hands", { "accessories.prop.kind": "none" }, { features: ["nothing in the hands"] }),
     recipe("accessories.prop", "knife-bread", "look-variety", "a big serrated bread knife (held-prop registry: knife/bread), power grip", { "accessories.prop.kind": "knife", "accessories.prop.variant": "bread" }, { features: ["a long serrated bread knife held upright"], tags: ["custom:kebab-guy"], open: ["accessories.prop.scale", "accessories.prop.handle", "accessories.prop.hand"] }),
+    recipe("accessories.prop", "knife-bread-wavy", "look-variety", "a household bread knife: 21 cm wavy-scalloped blade, black riveted handle (held-prop registry: knife/bread-wavy), power grip", { "accessories.prop.kind": "knife", "accessories.prop.variant": "bread-wavy" }, { features: ["a wavy-edged bread knife with a black riveted handle"], tags: ["custom:kebab-guy"], open: ["accessories.prop.scale", "accessories.prop.handle", "accessories.prop.hand"] }),
   ],
 };

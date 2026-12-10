@@ -32,6 +32,8 @@ export const HEADWEAR = ["none", "cap", "beanie", "fez"] as const;
 export const EYEWEAR = ["none", "him-round", "her-aviator"] as const;
 export const PROPS = ["none", "knife"] as const;
 export const PROP_VARIANTS = ["bread", "doner", "cleaver", "chef"] as const;
+/** format 4's prop variants (formats 1-3 frozen on PROP_VARIANTS; append-only) */
+export const PROP_VARIANTS4 = [...PROP_VARIANTS, "bread-wavy"] as const;
 /** the idle library: KEEL's fidgets, then the signature ones (added to the idle layers as characters need them) */
 export const IDLES = [...IDLE_FIDGETS, "prop-flourish", "hat-adjust", "wipe-hands", "shrug"] as const;
 export const MINT_POSES = ["stand", "prop-up"] as const;
@@ -217,7 +219,7 @@ export interface CharacterRecipe {
     /** a U-scoop neckline's depth below the jugular notch (m; 0 the garment's own neckline) */
     readonly scoop: number;
   };
-  readonly prop: V1["prop"];
+  readonly prop: Omit<V1["prop"], "variant"> & { readonly variant: (typeof PROP_VARIANTS4)[number] };
   readonly idles: V1["idles"];
   readonly mint: Omit<V1["mint"], "expression"> & {
     readonly expression: V1["mint"]["expression"] & {
