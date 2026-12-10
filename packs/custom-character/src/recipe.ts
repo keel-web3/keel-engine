@@ -168,6 +168,12 @@ export interface CharacterRecipe {
     /** the skull (fractions of its own size): length front to back, breadth, height above the brows, the crown's
      *  roundness (0 the base's shape .. 1 pulled to a sphere) */
     readonly skull: { readonly length: number; readonly breadth: number; readonly height: number; readonly round: number };
+    /** the philtrum lengthened (m): the mouth and the chin carried down below the nose (0 the face's own) */
+    readonly philtrum: number;
+    /** the iris' diameter over the base's (1 the base's ~11.8 mm) */
+    readonly iris: number;
+    /** caricature: every face and neck z pin scaled away from the population's mean (1 = as pinned) */
+    readonly caricature: number;
   };
   readonly neck: V1["neck"];
   readonly body: {
@@ -221,7 +227,7 @@ export function upgradeV3(r: CharacterRecipeV3Data): CharacterRecipe {
   const x = (k: ExtKey) => ext3(r, k);
   return {
     ...v1,
-    face: { ...v1.face, skull: { length: x("skullLength"), breadth: x("skullBreadth"), height: x("skullHeight"), round: x("crownRound") } },
+    face: { ...v1.face, skull: { length: x("skullLength"), breadth: x("skullBreadth"), height: x("skullHeight"), round: x("crownRound") }, philtrum: 0, iris: 1, caricature: 1 },
     body: { neckLength: x("neckLength"), neckForward: 0, belly: x("belly"), chestSoft: x("chestSoft") },
     look: {
       ...v1.look,

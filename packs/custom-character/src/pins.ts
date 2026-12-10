@@ -155,6 +155,10 @@ const LATER: typeof CORE = [
   ["body.neck.forward", CTL, at("body.neckForward")],
   ["wardrobe.top.cling", CTL, at("wardrobe.cling")],
   ["wardrobe.top.scoop", CTL, at("wardrobe.scoop")],
+  // (2026-12-10, Kebab Guy: appended; absent = the defaults above, so every earlier token reads unchanged)
+  ["face.philtrum", fx(-0.006, 0.0124, 0.0002), at("face.philtrum")],
+  ["face.iris.size", fx(0.75, 1.25, 1 / 64), at("face.iris")],
+  ["face.caricature", fx(1, 1.75, 1 / 64), at("face.caricature")],
 ];
 
 function buildSlots(): Slot[] {
@@ -177,7 +181,7 @@ export const slotByPath = (path: string): Slot | undefined => SLOTS.find((s) => 
  *  a new slot's default is its neutral value, appended. */
 export const DEFAULT_RECIPE: CharacterRecipe = deepFreeze({
   kind: "keel.character.custom", slug: "", name: "", base: "him",
-  face: { age: 30, z: [], hooded: 0, monolid: 0, skull: { length: 0, breadth: 0, height: 0, round: 0 } },
+  face: { age: 30, z: [], hooded: 0, monolid: 0, skull: { length: 0, breadth: 0, height: 0, round: 0 }, philtrum: 0, iris: 1, caricature: 1 },
   neck: [],
   body: { neckLength: 0, neckForward: 0, belly: 0, chestSoft: 0 },
   skin: { albedo: [160, 120, 100], stubble: 1, pores: 1, ageSpots: 0, flush: 0, freckles: 0 },
