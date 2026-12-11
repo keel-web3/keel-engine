@@ -3,7 +3,7 @@
 // mesh's skin by direction about O, the strand guides of four grooms: short crop, medium, long, voluminous (mid, volume 1, curly)).
 // Hair thickness = the outermost guide point over the skin plus a margin (4 mm + the curl radius + 10 mm * volume: UNVERIFIED, the
 // strand shader's own curl, clump and fuzz are not in the guides). Everything is in head space about O (0, 0.03, 0.005).
-import raw from "./heads.fixture.json";
+import raw from "./heads.fixture.json" with { type: "json" };
 import { STAND_IN_BANDS, dirOf, type EarModel, type HeadModel } from "./common.ts";
 
 export type Who = "her" | "him";

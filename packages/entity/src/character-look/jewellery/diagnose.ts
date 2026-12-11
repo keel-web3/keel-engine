@@ -7,7 +7,7 @@ export interface JewelleryFinding {
   /** the pass limit: value >= limit unless `max` */
   readonly limit: number;
   readonly max?: boolean;
-  readonly unit: "mm" | "g" | "deg" | "bool" | "count";
+  readonly unit: "mm" | "g" | "deg" | "bool" | "count" | "ms";
   readonly ok: boolean;
   /** the item (side, site, kind) the finding is about */
   readonly item: string;

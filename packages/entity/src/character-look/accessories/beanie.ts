@@ -323,7 +323,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
       aoS.push(0.95); knS.push(Math.cos((sd / sides) * Math.PI * 2 - Math.PI), Math.sin((sd / sides) * Math.PI * 2 - Math.PI), (s0[sd]! + t * E) / stitchH, wC);
     }
     for (let i = 0; i < rowsV; i++) for (let sd = 0; sd < sides; sd++) { const a2 = i * sides + sd, b2 = i * sides + ((sd + 1) % sides), c2 = (i + 1) * sides + sd, d2 = (i + 1) * sides + ((sd + 1) % sides); sack.ix.push(a2, b2, c2, b2, d2, c2); }
-    let tipP: V3 = [0, 0, 0];
+    let tipP: [number, number, number] = [0, 0, 0];
     { const b0 = sack.pos.length / 3, last = rowsV * sides;
       for (let sd = 0; sd < sides; sd++) for (let k = 0; k < 3; k++) tipP[k] = tipP[k]! + sack.pos[(last + sd) * 3 + k]! / sides;
       sack.pos.push(...tipP); sack.nor.push(0, 1, 0); aoS.push(0.6); knS.push(1, 0, (s0[0]! + E) / stitchH, 10);
@@ -340,7 +340,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     }
     recomputeNormals(sack);
     meshes.push(sack); aos.push(aoS); kns.push(knS);
-    const tipPrev: V3 = [0, 0, 0]; for (let sd = 0; sd < sides; sd++) for (let k = 0; k < 3; k++) tipPrev[k] = tipPrev[k]! + sack.pos[((rowsV - 3) * sides + sd) * 3 + k]! / sides;
+    const tipPrev: [number, number, number] = [0, 0, 0]; for (let sd = 0; sd < sides; sd++) for (let k = 0; k < 3; k++) tipPrev[k] = tipPrev[k]! + sack.pos[((rowsV - 3) * sides + sd) * 3 + k]! / sides;
     tip = tipP; tipDir = nrm(sub(tipP, tipPrev));
     settleMs = (typeof performance !== "undefined" ? performance.now() : 0) - t0;
   }
@@ -364,7 +364,7 @@ export function fitBeanie(spec: BeanieSpec, head: HeadModel, o: { lod?: BeanieLo
     for (let i = 0; i < nF; i++) {
       const rr = Math.min(rowsB2 - 1, Math.floor(rnd(i, 1) * rowsB2)), cc = Math.floor(rnd(i, 2) * colsB), fu = rnd(i, 3), fv = rnd(i, 4);
       const at = (r: number, c: number, o: number) => body.pos[(r * NA + (c % NA)) * 3 + o]!, nt = (r: number, c: number, o: number) => body.nor[(r * NA + (c % NA)) * 3 + o]!;
-      const P: V3 = [0, 0, 0], Nn: V3 = [0, 0, 0];
+      const P: [number, number, number] = [0, 0, 0], Nn: [number, number, number] = [0, 0, 0];
       for (let o = 0; o < 3; o++) {
         P[o] = (at(rr, cc, o) * (1 - fu) + at(rr, cc + 1, o) * fu) * (1 - fv) + (at(rr + 1, cc, o) * (1 - fu) + at(rr + 1, cc + 1, o) * fu) * fv;
         Nn[o] = (nt(rr, cc, o) * (1 - fu) + nt(rr, cc + 1, o) * fu) * (1 - fv) + (nt(rr + 1, cc, o) * (1 - fu) + nt(rr + 1, cc + 1, o) * fu) * fv;

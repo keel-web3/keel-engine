@@ -26,8 +26,8 @@ test("an ear taller than the pad opening is pressed (allowed to 2 mm), a much sm
 test("earrings: in the hollow is fine, under the pad ring is a finding for jewellery, a long drop below the cup is clear", () => {
   const h = head("f"), b0 = fitHeadphones(spec(), h), cup = b0.info.cups[0]!;
   const at = (side: "L" | "R", u: number, v: number, s: number, r: number, site = "lobe1"): EarProbe => {
-    const c = b0.info.cups.find((x) => x.side === side)!, ax = c.axis, x = [ax[2], 0, -ax[0]], l = Math.hypot(x[0], x[2]);
-    const X = [x[0] / l, 0, x[2] / l], Y = [ax[1] * X[2] - ax[2] * 0, ax[2] * X[0] - ax[0] * X[2], ax[0] * 0 - ax[1] * X[0]];
+    const c = b0.info.cups.find((x) => x.side === side)!, ax = c.axis, x: [number, number, number] = [ax[2], 0, -ax[0]], l = Math.hypot(x[0], x[2]);
+    const X: [number, number, number] = [x[0] / l, 0, x[2] / l], Y = [ax[1] * X[2] - ax[2] * 0, ax[2] * X[0] - ax[0] * X[2], ax[0] * 0 - ax[1] * X[0]];
     void Y;
     return { side, site, r, c: [c.skin[0] + ax[0] * s + X[0] * u, c.skin[1] + ax[1] * s + v, c.skin[2] + ax[2] * s + X[2] * u] };
   };
