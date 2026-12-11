@@ -222,7 +222,7 @@ export function planWalk(o: PlanOptions): WalkPlan {
     // The closing step (the last landing) runs on time after the pelvis stops: see stepPhase.
     knots.push(k === n - 1 ? distance : Math.min(Math.max(want, floor), distance - (n - 1 - k) * 1e-3 - .04 * step));
   }
-  (plan as { knots: number[] }).knots = knots;
+  (plan as { knots: readonly number[] }).knots = knots;
   // Pelvis height. A standing pose may rest on one leg (contrapposto: the free leg's hip low and its
   // knee bent); walking levels the pelvis first, rolling it so both legs have the same slack, so
   // neither knee stays bent through its stance and alternate steps ride at the same height. At

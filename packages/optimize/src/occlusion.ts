@@ -221,7 +221,7 @@ export function coveredTriangles(inner: TriMesh, outers: readonly TriMesh[], opt
   const kernel = opts.kernel ?? jsKernel;
   const margin = opts.margin ?? 0.004, dirs = sphereDirections(opts.directions ?? 64), oneSided = opts.oneSided ?? true;
   const nT = Math.floor(inner.index.length / 3);
-  let vis = new Uint8Array(nT);
+  let vis: Uint8Array = new Uint8Array(nT);
   const poses = [{ inner: inner.pos, outers: outers.map((o) => o.pos) }, ...(opts.poses ?? [])];
   for (const p of poses) {
     const grid = buildGrid(soupOf(outers.map((o, i) => ({ pos: p.outers[i]!, index: o.index }))));

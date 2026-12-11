@@ -100,7 +100,7 @@ export function tossProp(release: TossRelease, { preset = TOSS_PRESETS.flick!, p
     if (Math.abs(f2 - floorY) < 1e-6) break;
     floorY = f2;
   }
-  const hp = air(tHit); hp[1] = floorY + P.rest;
+  const hit = air(tHit), hp: V3 = [hit[0], floorY + P.rest, hit[2]];
   const vb = P.bounce * (P.gravity * tHit - vy0), tb = (2 * vb) / P.gravity;
   const vx0 = vh0[0] * e(tHit), vz0 = vh0[1] * e(tHit);
   const restP: V3 = [hp[0] + vx0 / P.friction, hp[1], hp[2] + vz0 / P.friction];
