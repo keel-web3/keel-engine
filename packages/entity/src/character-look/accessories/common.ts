@@ -161,7 +161,7 @@ export function studioHead(b: AccessoryBands, hair: HairVolume = HAIR_PRESETS.sh
   const ear = (s: 1 | -1): EarModel => {
     const az = s * 1.72, el = -0.04, r = skin(az, el);
     const d = dirOf(az, el);
-    return { p: [d[0] * (r + 0.001), d[1] * r, d[2] * r + zc], n: nrm([s * 0.96, 0.05, -0.25]), w: b.frame === "m" ? 0.034 : 0.031, h: b.frame === "m" ? 0.063 : 0.058, stand: 0.018 };
+    return { p: [d[0] * (r + 0.001), d[1] * r, d[2] * r + zc], n: nrm([s * 0.96, 0.05, -0.25]), w: b.frame === "m" ? 0.034 : 0.031, h: b.frame === "m" ? 0.063 : 0.058, stand: 0.015 };   // stand: helix off the scalp (UNVERIFIED, low end of 15-20 mm)
   };
   return { bands: b, O: [0, 0, 0], skin, hair: hairAt, L: ear(1), R: ear(-1), lm };
 }

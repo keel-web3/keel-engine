@@ -68,6 +68,32 @@ export interface HeadphoneInfo {
 export type HeadphoneBuild = AccessoryBuild<HeadphoneSpec> & { readonly info: HeadphoneInfo };
 const CLAMP_K = 300;   // N/m, U (retail guides give 2-8 N at a typical head width)
 const HAIR_PRESS = 0.55;   // fraction of the groom's volume the band presses out (U)
+const BAND_HALF0 = 0.12;   // crown-to-joint length of each band half at zero slider extension (m, U: a 24 cm band arc before the sliders)
+
+/** The band's centre line in the coronal plane at z, wearer's right joint to left: it lies on the shell (`shellAt(phi)`, phi
+ *  from +y toward +x) over the crown and leaves it along the tangent that reaches each joint; a joint inside the shell ends the
+ *  band on the shell above it. `on` is the index range lying on the shell; `len` each side's length from the crown. */
+function bandOverShell(shellAt: (phi: number) => number, jR: V3, jL: V3, z: number, n: number): { path: V3[]; on: [number, number]; len: [number, number] } {
+  const at = (phi: number): V3 => { const r = shellAt(phi); return [Math.sin(phi) * r, Math.cos(phi) * r, z]; };
+  const clears = (a: V3, b: V3): boolean => {
+    for (let k = 1; k < 16; k++) { const t = k / 16, x = mix(a[0], b[0], t), y = mix(a[1], b[1], t); if (Math.hypot(x, y) < shellAt(Math.atan2(x, y)) - 1e-5) return false; }
+    return true;
+  };
+  const side = (j: V3): { phi: number; end: V3 } => {
+    const pj = Math.atan2(j[0], j[1]), jz: V3 = [j[0], j[1], z];
+    if (Math.hypot(j[0], j[1]) <= shellAt(pj)) return { phi: pj, end: at(pj) };
+    for (let k = 0; k <= 240; k++) { const phi = (pj * k) / 240; if (clears(at(phi), jz)) return { phi, end: jz }; }
+    return { phi: pj, end: jz };
+  };
+  const R = side(jR), L = side(jL), ns = 8, na = n - 2 * ns, path: V3[] = [];
+  const sR = at(R.phi), sL = at(L.phi);
+  for (let i = 0; i < ns; i++) { const t = i / ns; path.push([mix(R.end[0], sR[0], t), mix(R.end[1], sR[1], t), z]); }
+  for (let i = 0; i <= na; i++) path.push(at(mix(R.phi, L.phi, i / na)));
+  for (let i = 1; i <= ns; i++) { const t = i / ns; path.push([mix(sL[0], L.end[0], t), mix(sL[1], L.end[1], t), z]); }
+  const arc = (to: number): number => { let s = 0, p = at(0); for (let k = 1; k <= 48; k++) { const q = at((to * k) / 48); s += Math.hypot(q[0] - p[0], q[1] - p[1]); p = q; } return s; };
+  const len: [number, number] = [arc(R.phi) + Math.hypot(R.end[0] - sR[0], R.end[1] - sR[1]), arc(L.phi) + Math.hypot(L.end[0] - sL[0], L.end[1] - sL[1])];
+  return { path, on: [ns, ns + na], len };
+}
 
 /** Pad ring geometry: a flattened torus along the ellipse of semi-axes (a, b) in the cup frame (x front-back, y up, z out). */
 function padRing(a: number, b: number, pw: number, depth: number): MeshArrays {
@@ -120,31 +146,17 @@ export function fitHeadphones(spec: HeadphoneSpec, head: HeadModel, o: { earring
     // the yoke's joint above the cup, on the band plane
     jointPts.push(add(c, scl(y, cupH / 2 + 0.012)));
   }
-  // the band: an arc in the coronal plane through the ears' z, over the hair shell, from joint to joint
+  // the band: over the pressed hair shell at the crown, then tangent down to each yoke joint, in the coronal plane at the ears' z
   const zb = (head.L.p[2] + head.R.p[2]) / 2;
-  const shellAt = (phi: number, rad0: number): number => {
-    let r = rad0;
+  const shellAt = (phi: number): number => {
+    let r = 0.1;
     for (let i = 0; i < 4; i++) { const d = nrm([Math.sin(phi) * r, Math.cos(phi) * r, zb]), az = Math.atan2(d[0], d[2]), el = Math.asin(clamp(d[1], -1, 1)); r = head.skin(az, el) + head.hair(az, el) * (1 - HAIR_PRESS) + spec.bandT / 2 + spec.bandT * 0.2; }
     return r;
   };
-  const jl = jointPts[0]!, jr = jointPts[1]!;
-  const phiOf = (j: V3) => Math.atan2(j[0], j[1]), rad = (j: V3) => Math.hypot(j[0], j[1]);
-  const pL = phiOf(jl), pR = phiOf(jr);
-  // the slider: how far each joint must sit above the cup top for the band to lie on the hair (adjustable 0-40 mm)
-  const slider: number[] = [];
-  for (const j of [jl, jr]) {
-    const need = shellAt(phiOf(j), rad(j)) - rad(j);
-    slider.push(Math.max(0, need));
-  }
-  const jl2 = add(jl, scl(nrm([jl[0], jl[1], 0]), slider[0]!)), jr2 = add(jr, scl(nrm([jr[0], jr[1], 0]), slider[1]!));
-  const phiL = phiOf(jl2), phiR = phiOf(jr2), rL = rad(jl2), rR = rad(jr2);
-  const N = 64, path: V3[] = [];
-  for (let i = 0; i <= N; i++) {
-    const t = i / N, phi = mix(phiR, phiL, t);   // from the wearer's right (-x) to left (+x)
-    const edge = smooth(0, 0.18, t) * smooth(0, 0.18, 1 - t);   // 0 at the joints
-    const rj = mix(rR, rL, t), r = mix(rj, shellAt(phi, rj), edge);
-    path.push([Math.sin(phi) * r, Math.cos(phi) * r, zb]);
-  }
+  const N = 64, band = bandOverShell(shellAt, jointPts[1]!, jointPts[0]!, zb, N), path = band.path;
+  const jr2 = path[0]!, jl2 = path[N]!;
+  // the slider: how far each side's band must extend past its nominal length to reach the joint over this head and groom (0-40 mm)
+  const slider = band.len.map((l) => Math.max(0, l - BAND_HALF0)).reverse();
   const outOf = (i: number): V3 => nrm([path[i]![0], path[i]![1], 0]);
   parts.push(part("rubber", ribbon(path, spec.bandW, spec.bandT, outOf, { caps: true }), colour));
   const inner = path.map((p, i) => sub(p, scl(outOf(i), spec.bandT / 2 + 0.0025)));
@@ -173,7 +185,7 @@ export function fitHeadphones(spec: HeadphoneSpec, head: HeadModel, o: { earring
   findings.push(finding("headphones.band-size", spec.kind, Math.max(...slider) * 1000, 40, "mm", OWNER_AC.headphones, { max: true, note: "slider extension needed to lie on the hair: more than 40 mm means the band is too short for this head and groom" }));
   // band on the hair shell: gap between the band's inner face and the shell, measured on the path
   let gap = 0, pen = 0;
-  for (let i = 6; i < N - 5; i++) { const p = path[i]!, r = Math.hypot(p[0], p[1], p[2]), az = Math.atan2(p[0], p[2]), el = Math.asin(clamp(p[1] / r, -1, 1)); const sh = head.skin(az, el) + head.hair(az, el) * (1 - HAIR_PRESS); const g = r - spec.bandT / 2 - sh; gap = Math.max(gap, g); pen = Math.min(pen, g); }
+  for (let i = band.on[0]; i <= band.on[1]; i++) { const p = path[i]!, r = Math.hypot(p[0], p[1], p[2]), az = Math.atan2(p[0], p[2]), el = Math.asin(clamp(p[1] / r, -1, 1)); const sh = head.skin(az, el) + head.hair(az, el) * (1 - HAIR_PRESS); const g = r - spec.bandT / 2 - sh; gap = Math.max(gap, g); pen = Math.min(pen, g); }
   findings.push(finding("headphones.band-air", spec.kind, gap * 1000, 6, "mm", OWNER_AC.headphones, { max: true, note: "largest gap between the band and the hair shell (the band lies on the hair)" }));
   findings.push(finding("headphones.band-through-hair", spec.kind, -pen * 1000, 0.5, "mm", OWNER_AC.headphones, { max: true, note: "band pressing into the hair shell beyond the pressed volume" }));
   if (o.earrings) findings.push(...earClearance(spec, cups, o.earrings, padC, over, head));
