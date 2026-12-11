@@ -264,6 +264,15 @@ export class HemDrape {
       let d = placedDistance(f.shoe, p, this._n, this._tag);
       this.stats.lookups++;
       const sf = this.safe;
+      const nd = this._n, ndl = Math.sqrt(nd[0] * nd[0] + nd[1] * nd[1] + nd[2] * nd[2]);
+      if (d < 0 && !this.safeOk[k] && ndl > 1e-9 && py + nd[1] / ndl * (rad - d) < f.floorY + rad) {
+        // (inside, the nearest-face push would end under the floor, and no known-outside point yet this frame: the tick's
+        // start position is one when it reads outside, so a particle the step carried into a sole goes back the way it
+        // came, not out through the sole's bottom and along the floor past the toe)
+        const xp = this.xp; p[0] = xp[o]!; p[1] = xp[o + 1]!; p[2] = xp[o + 2]!;
+        if (placedValue(f.shoe, p) >= 0) { sf[o] = p[0]; sf[o + 1] = p[1]; sf[o + 2] = p[2]; this.safeOk[k] = 1; }
+        this.stats.lookups++; p[0] = px; p[1] = py; p[2] = pz;
+      }
       if (d < 0 && this.safeOk[k]) {
         // swept (§9): it crossed a wall since its last known-outside position; back along that path to the crossing (a
         // nearest-surface push from deep inside can exit the wrong side: out through a sole's bottom)
