@@ -386,6 +386,44 @@ function rayTriangle(ox: number, oy: number, oz: number, dx: number, dy: number,
   return (e2x * qx + e2y * qy + e2z * qz) * inv;
 }
 
+function shellProbeCandidates(shell: ShellBound, [px, py, pz]: V3, search: number) {
+  if (!(search > 0 && search <= shell.reach)) throw new RangeError("Shell query exceeds its indexed reach");
+  const [ox, oy, oz] = shell.origin, [nx, ny, nz] = shell.dims;
+  const x = Math.floor((px - ox) / shell.cell), y = Math.floor((py - oy) / shell.cell), z = Math.floor((pz - oz) / shell.cell);
+  if (x < 0 || y < 0 || z < 0 || x >= nx || y >= ny || z >= nz) return;
+  return shell.cells.get(x + nx * (y + ny * z));
+}
+
+/**
+ * Width of an expected air channel between two posed surfaces. Cast along a
+ * unit axis through the supplied point (e.g. between the actual thigh axes).
+ * An open channel has opposing faces looking into that channel. A blocked
+ * channel has a face pointing the wrong way, or contact at the sample.
+ * Authored samples belong below a legitimate junction such as a gusset.
+ */
+export function measureShellChannel(shell: ShellBound, point: V3, axis: V3, search: number) {
+  const candidates = shellProbeCandidates(shell, point, search);
+  const [dx, dy, dz] = axis;
+  let left = -Infinity, right = Infinity, leftFacing = 0, rightFacing = 0;
+  let contact = false;
+  for (const triangle of candidates ?? []) {
+    const i = triangle * 3;
+    const facing = shell.normals[i]! * dx + shell.normals[i + 1]! * dy + shell.normals[i + 2]! * dz;
+    if (Math.abs(facing) < .025) continue;
+    const offset = rayTriangle(...point, dx, dy, dz, shell.triangles, triangle * 9);
+    if (Math.abs(offset) <= .00005) contact = true;
+    if (offset < 0 && offset >= -search && offset > left) { left = offset; leftFacing = facing; }
+    if (offset > 0 && offset <= search && offset < right) { right = offset; rightFacing = facing; }
+  }
+  const bounded = Number.isFinite(left) && Number.isFinite(right);
+  const status = contact || (bounded && !(leftFacing > 0 && rightFacing < 0)) ? "blocked" :
+    bounded ? "open" : "unbounded";
+  return {
+    status, width: status === "open" ? right - left : status === "blocked" ? 0 : null,
+    left: Number.isFinite(left) ? left : null, right: Number.isFinite(right) ? right : null,
+  } as const;
+}
+
 /** Closest point on triangle abc to p (Ericson). Writes into out. */
 /** Closest point on triangle o into out; returns the feature: -1 face, 0-2 edge AB / BC / CA, 3-5 corner A / B / C. */
 function closestOnTriangle(px: number, py: number, pz: number, t: Float32Array, o: number, out: number[]): number {
