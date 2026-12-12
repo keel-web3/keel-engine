@@ -66,7 +66,7 @@ export function soupOf(meshes: readonly TriMesh[]): Float32Array {
 export function buildGrid(tris: Float32Array, targetPerCell = 6): OccluderGrid {
   const nT = tris.length / 9;
   const lo: [number, number, number] = [Infinity, Infinity, Infinity], hi: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < tris.length; i += 3) for (let c = 0; c < 3; c++) { const v = tris[i + c]!; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; }
+  for (let i = 0; i < tris.length; i += 3) for (let c = 0; c < 3; c++) { const v = tris[i + c]!; if (v < lo[c]!) lo[c] = v; if (v > hi[c]!) hi[c] = v; }
   if (!nT) return { tris, lo: [0, 0, 0], cell: 1, dims: [1, 1, 1], cellStart: new Int32Array(2), cellTris: new Int32Array(0) };
   const ext = [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]].map((e) => Math.max(e, 1e-4));
   // cells ~ triangles / targetPerCell, cubic, at most 128 a side
@@ -74,7 +74,7 @@ export function buildGrid(tris: Float32Array, targetPerCell = 6): OccluderGrid {
   let cell = Math.cbrt(vol / Math.max(1, nT / targetPerCell));
   cell = Math.max(cell, Math.max(...ext) / 128);
   const pad = cell * 1e-3;
-  for (let c = 0; c < 3; c++) lo[c] -= pad;
+  for (let c = 0; c < 3; c++) lo[c]! -= pad;
   const dims: [number, number, number] = [0, 1, 2].map((c) => Math.max(1, Math.ceil((ext[c]! + 2 * pad) / cell))) as [number, number, number];
   const [nx, ny, nz] = dims;
   const counts = new Int32Array(nx * ny * nz + 1);
@@ -82,7 +82,7 @@ export function buildGrid(tris: Float32Array, targetPerCell = 6): OccluderGrid {
     const o = t * 9;
     let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
     for (let k = 0; k < 3; k++) { const x = tris[o + k * 3]!, y = tris[o + k * 3 + 1]!, z = tris[o + k * 3 + 2]!; x0 = Math.min(x0, x); y0 = Math.min(y0, y); z0 = Math.min(z0, z); x1 = Math.max(x1, x); y1 = Math.max(y1, y); z1 = Math.max(z1, z); }
-    const cl = (v: number, c: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor((v - lo[c]) / cell)));
+    const cl = (v: number, c: number, n: number) => Math.min(n - 1, Math.max(0, Math.floor((v - lo[c]!) / cell)));
     for (let x = cl(x0, 0, nx); x <= cl(x1, 0, nx); x++) for (let y = cl(y0, 1, ny); y <= cl(y1, 1, ny); y++) for (let z = cl(z0, 2, nz); z <= cl(z1, 2, nz); z++) f((x * ny + y) * nz + z);
   };
   for (let t = 0; t < nT; t++) range(t, (i) => { counts[i + 1]!++; });

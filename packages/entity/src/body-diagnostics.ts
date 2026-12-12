@@ -489,13 +489,13 @@ export function findHoles(parts: readonly DiagPart[], buf: IdBuffer, o: { minHol
   // visible components (8-connected over body pixels)
   const pieces: { pix: number[]; codes: Set<number> }[] = [];
   for (let k0 = 0; k0 < W * H; k0++) {
-    if (id[k0] === 0 || comp[k0] >= 0) continue;
+    if (id[k0] === 0 || comp[k0]! >= 0) continue;
     const ci = pieces.length, pix: number[] = [], codes = new Set<number>(); comp[k0] = ci; stack.push(k0);
     while (stack.length) {
       const k = stack.pop()!; pix.push(k); codes.add(id[k]!); const x = k % W, y = (k / W) | 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-        const q = ny * W + nx; if (id[q] !== 0 && comp[q] < 0) { comp[q] = ci; stack.push(q); }
+        const q = ny * W + nx; if (id[q] !== 0 && comp[q]! < 0) { comp[q] = ci; stack.push(q); }
       }
     }
     pieces.push({ pix, codes });
@@ -820,7 +820,7 @@ export function checkProfileFlow(i: { hips: { left: V3; right: V3 }; forward: V3
     const z = dot(d, f);
     if (z > front[k]!) front[k] = z;
     if (-z > back[k]!) back[k] = -z;
-    if (z > 0) cf[k]++; else cb[k]++;
+    if (z > 0) cf[k]!++; else cb[k]!++;
   }
   // (the rows the part really covers: up to 2 cm under its top edge on that side -- a waistband's edge is not a crease)
   const clip = (a: Float64Array, c: Int32Array) => { let top = -1; for (let k = 0; k < n; k++) if (c[k]! >= 12) top = k; for (let k = Math.max(0, top - 1); k < n; k++) a[k] = -Infinity; };

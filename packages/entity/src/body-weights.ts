@@ -61,7 +61,7 @@ export function heatWeights(positions: ArrayLike<number>, adj: readonly (readonl
     for (const j of adj[i]!) {
       const dx = positions[i * 3]! - positions[j * 3]!, dy = positions[i * 3 + 1]! - positions[j * 3 + 1]!, dz = positions[i * 3 + 2]! - positions[j * 3 + 2]!;
       const w = 1 / Math.max(dx * dx + dy * dy + dz * dz, 1e-8);
-      nbr[o] = j; lw[o++] = w; lsum[i] += w;
+      nbr[o] = j; lw[o++] = w; lsum[i]! += w;
     }
   }
   // per bone Gauss-Seidel

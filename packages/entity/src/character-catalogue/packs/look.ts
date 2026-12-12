@@ -123,7 +123,7 @@ export function lookPack(L: Mod, samples = 60): Pack {
     for (const k of (L.PENDANT_KINDS as string[]).filter((k) => k !== "none")) R.push(recipe(N, `pendant-${k}`, O, `necklace with a ${k} pendant`, { ...base, "look.necklace.pendant": { kind: k, size: k === "solitaire" ? 0.006 : 0.015, mass: k === "solitaire" ? 0.5 : 1.5 } }, { features: [`a ${k} pendant at the front`], open: ["look.necklace.length", "look.necklace.chain", "look.necklace.metal"] }));
     R.push(recipe(N, "her-saved", O, "Her's saved necklace: thin gold cable, 43 cm, 15 mm sun coin", { "look.necklace": true, ...leavesOf("look.necklace", L.HER_NECKLACE, (p) => p === "look.necklace.pendant") }, { features: ["thin gold chain", "small gold coin pendant below the notch"], tags: ["saved"] }));
   }
-  for (let i = n0; i < R.length; i++) R[i] = { ...R[i], status: "draft" };
+  for (let i = n0; i < R.length; i++) R[i] = { ...R[i]!, status: "draft" };
   R.push(recipe("look.makeup", "bare", O, "no make-up", { "look.makeup.lip": null, "look.makeup.liner": 0, "look.makeup.shadow": 0 }, { features: ["natural lips, no liner"] }));
   R.push(recipe("look.makeup", "red-lip-liner", O, "red lip with liner and lid shadow", { "look.makeup.lip": [0.42, 0.03, 0.065], "look.makeup.lipGloss": 2.6, "look.makeup.liner": 1, "look.makeup.shadow": 1 }, { features: ["red lips", "dark eyeliner"] }));
   R.push(recipe("look.makeup", "smoky", O, "smoky eye, nude lip", { "look.makeup.lip": [0.33, 0.15, 0.13], "look.makeup.liner": 0.9, "look.makeup.shadow": 0.9, "look.makeup.shadowColour": [0.06, 0.05, 0.055] }, { features: ["dark smoky lids"] }));
