@@ -10,7 +10,7 @@
 //   strand, Wt: the number of rib periods round the item at this height (decreases toward a crown). For fur: (nx, ny, shell fraction 0..1, 0).
 // Uniforms: uKnitA = (kind, amplitude m, sheen, fuzz), kind 0 rib, 1 stockinette, 2 brioche / fisherman, 3 fur;
 //           uKnitB = (heather, seed, groove darkening, fur strand freq 1/m). The GLSL below patches the SKYWAY character cotton shader.
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 
 export type KnitKind = "rib" | "jersey" | "brioche" | "fur";
 export interface KnitParams {
@@ -36,7 +36,7 @@ export const YARN_LOOK: Readonly<Record<Yarn, { sheen: number; fuzz: number; hea
 };
 /** A seeded yarn for a knit item. */
 export function seedYarn(seed: unknown): Yarn {
-  const f = choiceStream(seed, "accessories.knit.yarn").f();
+  const f = publishedStream(seed, "accessories.knit.yarn").f();
   return f < 0.5 ? "wool" : f < 0.85 ? "acrylic" : "mohair";
 }
 export function knitParams(kind: KnitKind, amp: number, yarn: Yarn, seed: number, columns = 100): KnitParams { return { kind, amp, ...YARN_LOOK[yarn], seed, columns }; }

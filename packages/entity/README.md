@@ -82,7 +82,7 @@ exactly: total height on two legs, shoulder height on four.
 ### Pin choices (the lock idea)
 
 Any choice can be pinned; unpinned ones come from the seed. Each choice draws
-from its **own** stream (`choiceStream(seed, name)`), so pinning one never
+from its **own** stream (`choiceStream(seed, name, PUBLISHED)`), so pinning one never
 reshuffles another. A choice may *read* another (a hood needs a jacket or
 hoodie; ears come in the species' shapes) -- `CHOICES[i].reads`, and
 `readsOf(name)` for the full list -- and only those can change when you pin.
@@ -105,6 +105,150 @@ legs) a `RangeError`.
 | humanoid | human |
 | anthro | cat fox bunny bear mouse frog dog |
 | animal | cat dog fox bear rabbit mouse deer |
+
+## Stable seeds: adding attributes without changing existing characters
+
+A published character is a promise: the same seed must give the same character
+forever, in every browser, in Node/Bun, and on-chain, even after the author adds
+attributes, adds options to a list, or reorders a list. The stable seed scheme
+("v2", `@keel-engine/core/stable-seed`, `contracts/src/StableSeed.sol` in
+`packages/core`) keys every draw by **name**, never by position:
+
+- **Fields.** `seedStream(seed, stream).at(path)`: a field's value is
+  `keccak256(seed, stream, path)`. Adding a field never changes another field;
+  the order you draw them in doesn't matter. Several draws inside one field are
+  fine (`n = 0, 1, ...`), keyed under that field.
+- **Picks.** `pick` and `weighted` use weighted rendezvous hashing over each
+  option's **key** (a string, `String(number)`, JSON for an array, an object's
+  `id`, or a `key` function), never its index. Reordering changes nothing.
+  Adding an option of weight `w` moves only the seeds that now land on it,
+  `w / (W + w)` of them. Removing one moves only the seeds that had it.
+- **Weights are small non-negative integers** (scale `0.5 / 1` to `1 / 2`). A
+  pick costs `ceil(w / 4)` hashes per option, so it's cheap in JS and on-chain
+  (gas below). Fractional weights throw.
+
+```ts
+import { seedStream } from "@keel-engine/core/stable-seed";
+const S = seedStream(token.seed, "my-game.hero");               // the token's bytes32 seed
+const hair = S.at("hair").weighted([["short", 4], ["long", 2], ["mohawk", 1]]);
+const height = S.at("height").int(150, 200);                     // integer-exact, same as the contract
+const scar = S.at("scar").chanceOf(1, 10);                       // added in revision 2: hair and height don't move
+```
+
+`choiceStream(seed, name)` (`seed-scheme.ts`) with no scheme is now this
+scheme (stream `"entity"`, path `name`). It lives outside `species.ts`, so
+runtimes that only replay published generators don't bundle keccak. Pass `{ scheme: "v1" }` for the old positional
+stream. Every generator KEEL already shipped (`entityOf`, `faceOf`, `skinOf`,
+`neckOf`, `mouthOf`, `hairOf`, `lookOf`, `seedJewellery`, necklaces, tattoos,
+accessories, `footwearOf`, `polishOf`, `barefootOf`, `bodyOf`, proportions,
+`idlePersonality`, the catalogue's seeded picks) draws from `publishedStream`
+(the same as `choiceStream(seed, name, PUBLISHED)`), which is v1, so its
+outputs are byte-identical to before
+(`test/seed-legacy-guard.test.ts` checks them against goldens from
+5fe12403). To move an existing generator to stable seeds, make that a **new
+versioned revision** and run it with `withSeedScheme("v2", () => hairOf(seed,
+ctx))`. Tokens minted under the old revision keep calling it without the
+wrapper. Inside the wrapper the stable rules apply, so the revision must give
+its weighted lists integer weights, and its own `Math.floor(f() * n)` index
+picks should become `pick` or `weighted` to get the reorder guarantees. The old positional primitives (`createRoll`, `stream`,
+`@keel-engine/audio`'s `streamOf`) are unchanged.
+
+**Rules.**
+- Never reuse a removed option's key for a different option. Its seeds would
+  come back to the new meaning.
+- Weights may change, but every change moves tokens. Raising a weight only pulls
+  tokens *into* that option. Lowering one only pushes tokens out of it.
+- Published revisions are frozen. Change a stream name, a path, a key's text or a
+  list's weights only in a new revision.
+- A field's path is its identity: renaming it rerolls that field for every
+  token.
+
+### The exact algorithm (port it anywhere)
+
+Every value is keccak256 over `abi.encodePacked` bytes. Integers are big-endian,
+`uint32` is 4 bytes, and there are no floats.
+
+| step | bytes |
+| --- | --- |
+| seed | bytes32. In JS: 32 bytes as given; a bigint, number or decimal string as uint256; `0x` hex left-padded; any other string `keccak256(utf8)` |
+| reroll | `epoch == 0 ? seed : keccak256(seed ‖ uint32 epoch)` |
+| field id | `keccak256(seed ‖ keccak256(stream) ‖ keccak256(path))`; with a field epoch `e > 0`: `keccak256(seed ‖ keccak256(stream) ‖ keccak256(path) ‖ uint32 e)` |
+| draw `n` | `u = keccak256(fieldId ‖ uint32 n)`, a uint256 |
+| int in `[lo, hi]` | `lo + (((u >> 192) * (hi - lo + 1)) >> 64)` |
+| chance `num/den` | `(u >> 192) * den < num << 64` |
+| float (JS only) | `(u >> 203) / 2^53` |
+| option key | `keccak256(utf8 key text)` (Solidity `keccak256(bytes(key))`) |
+| node block `b` | `keccak256(drawBytes ‖ optionKey ‖ uint32 b)`. Node `j` of an option is the 64-bit lane `j % 4` of block `j / 4`; lane `l` is `(h >> (192 - 64 l)) & (2^64 - 1)` |
+| pick | each option of weight `w > 0` scores the minimum of its `w` nodes. The lowest score wins; on a tie, the smaller key wins |
+
+Why this is exactly weight-proportional: the winner holds the minimum of
+`W = Σw` independent uniform 64-bit values, so option `i` wins with probability
+`w_i / W` (up to 64-bit ties, about `W² / 2^65`). The scheme is the
+virtual-node form of highest-random-weight hashing. The continuous form,
+`-ln(u) / w`, needs a logarithm that no contract computes exactly. The
+virtual-node form has the same minimal-disruption guarantees with integer
+maths only.
+
+**On-chain.** `StableSeed.sol` has `reroll`, `id`, `fieldId`, `fieldKey`,
+`drawOf`, `field`, `between`/`betweenAt`, `chance`/`chanceAt`, and
+`pickKey`/`pickKeyAt` (keys `bytes32[]` = `keccak256(bytes(name))`, weights
+`uint32[]`, returns the index). Hoist `id(stream)`, `id(path)` and the option
+keys to constants. `packages/core/test/fixtures/stable-seed-vectors.json` is
+checked by both the JS tests and the Foundry test (`cd packages/core/contracts
+&& forge test -vv`), which also prints gas. Measured through an external call,
+warm storage, solc 0.8.28 with the optimizer:
+
+| call | gas |
+| --- | --- |
+| `field` (one draw, string names) | 2,239 |
+| `pickKey`, 3 options, weight 1 | 7,623 |
+| `pickKey`, 8 options, weight 1 | 14,875 |
+| `pickKey`, 6 options, weight 4 (total 24) | 16,728 |
+| `pickKey`, 10 options, weight 10 (total 100) | 52,330 |
+| `pickKey`, 9 options, weight 222 (total 1,998) | 806,681 |
+
+Each unit of weight costs about 400 gas on-chain, so keep on-chain weight totals
+in the tens to low hundreds.
+
+### Rerolls
+
+A reroll gives a token, a group of tokens, or one field of a token fresh traits
+on purpose. Everything else stays the same.
+
+- **Epochs.** The effective seed is `reroll(seed, epoch)`, and epoch 0 is the
+  plain seed, so nothing moves until a reroll is made.
+- **Scopes.** A per-token epoch (`_reroll(tokenId)`), range rules
+  (`_rerollRange(from, to)`, inclusive; "up to these ones" is `from = 0`), and a
+  per-field epoch (`_rerollField(tokenId, fieldKey(stream, path))`). A field
+  epoch is folded into that field's id, so the token's other fields stay
+  identical.
+- **Resolution.** Every action takes the next sequence number. Of a token's own
+  entry and the newest range rule covering it, the later action wins, so
+  restarting a range restarts every token in it, including tokens that were
+  rerolled before. A field epoch applies on top, but only while it is newer than
+  the token's resolved action. Nothing set means epoch 0. (A strict "token over
+  range" order would make a later range reroll skip tokens that had an older
+  reroll of their own, so the latest action wins instead.)
+- **Never replay by accident.** Epochs only grow and are never handed out twice.
+  `_restoreEpoch(tokenId, n)` is the explicit way back to an earlier epoch (0 is
+  the original look). It is its own event, `EpochRestored`, and it supersedes
+  older field rerolls, so the restored look is exactly epoch `n`'s.
+- **Contracts.** `StableSeedRerolls.sol` is an abstract mix-in with storage,
+  internal actions, the `_beforeReroll` hook, views (`rerollEpochOf`,
+  `rerollFieldEpochOf`), `_rerolledSeed`/`_rerolledFieldId`, and the events
+  `Rerolled(tokenId, epoch)`, `RangeRerolled(from, to, epoch)`,
+  `FieldRerolled(tokenId, field, epoch)` and `EpochRestored(tokenId, epoch)`.
+  Access control belongs to the collection: wrap the internal actions in its own
+  modifier.
+- **JS.** `createRerollBook()` allocates exactly as the contract does. Replay
+  the contract's events into it, then call `tokenSeedStream(book, tokenId, seed,
+  stream)` to render what the chain renders. `epochOf` and `fieldEpochOf`
+  resolve any plain `{ tokens, ranges, fields }` object read from the chain.
+- **Resolver gas.** It scans range rules newest first and stops at the first
+  match, so a token no rule covers reads every rule. The Foundry test measured
+  4,776 / 9,474 / 56,496 gas for 1 / 10 / 100 rules with warm storage. A cold
+  read adds about 3 × 2,100 gas per rule scanned, so keep the rule list short:
+  one rule per deliberate restart.
 
 ## Drive it from a physics body
 

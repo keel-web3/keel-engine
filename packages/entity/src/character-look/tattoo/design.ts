@@ -3,7 +3,7 @@
 // flash. A grammar draws in its own unit space and the result is fitted into the piece's size in millimetres; line
 // widths stay physical (needle sizes), so a small piece of a bold style simply reads bolder, as it does on skin.
 import type { Stream } from "@keel-engine/core";
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { PALETTES, type InkName, type PaletteName } from "./ink.ts";
 import { SCRIPT_PAIRS, SCRIPT_WORDS, scriptWord } from "./script.ts";
 import {
@@ -890,7 +890,7 @@ export const isWrap = (style: TattooStyle, motif: string): boolean => (STYLE_BAN
  * exactly); everything else draws in its own unit space and is fitted (aspect kept), centred.
  */
 export function designOf(spec: DesignSpec, w: number, h: number): Design {
-  const r = choiceStream(spec.seed >>> 0, `tattoo.design.${spec.style}.${spec.motif}`);
+  const r = publishedStream(spec.seed >>> 0, `tattoo.design.${spec.style}.${spec.motif}`);
   const inks = PALETTES[spec.palette];
   const wrap = isWrap(spec.style, spec.motif);
   const ctx: Ctx = { r, lw: spec.line, inks, w, h, spec };

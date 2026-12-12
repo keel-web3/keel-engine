@@ -9,7 +9,7 @@
 // tongue 9, nipple 9, eyebrow 8, lip 4, genital 2), navel mostly women, nipple most popular in men, eyebrows for men and nose
 // for women in the French survey. The split into clusters and the per-site probabilities inside a cluster are planning
 // numbers (unverified); the test pins that the population marginals they imply stay in the sourced bands.
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { ageBandOf, seedAge, type AgeBand, type Basis, type Sex } from "./priors.ts";
 
 export const CLUSTERS = ["none", "minimal", "traditional", "alt-punk", "maximalist"] as const;
@@ -104,7 +104,7 @@ export const CLUSTER_PROFILE: Readonly<Record<Cluster, ClusterProfile>> = {
 };
 export const PROFILE_BASIS: Basis = U("no source for per-site rates inside a style; the aggregate is held to the sourced non-lobe prevalence and site shares by test/character-look-jewellery-style.test.ts");
 
-const S = (seed: unknown, f: string) => choiceStream(seed, f);
+const S = (seed: unknown, f: string) => publishedStream(seed, f);
 
 export interface StyleDraw {
   readonly cluster: Cluster;

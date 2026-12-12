@@ -4,7 +4,7 @@
 // The shell is read from the head model (skin + hair volume, SYSTEM section 8 bands), so a head of any circumference gets
 // its own beanie. Rib pitch and knit thickness are real (mm), the cuff is a folded double layer with a rolled edge.
 // Kinds: cuffed (the classic), watch (no cuff), slouch (a sack falling back), fisherman (short, above the ears), pom.
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { pickW } from "../jewellery/priors.ts";
 import {
   ACCESSORY_LAYER, OWNER_AC, add, clamp, dirOf, finding, fingerprint, fixWinding, recomputeNormals, mix, nrm, part, rmf, scl, smooth, sphere, surfaceGrid, sub, weld,
@@ -44,7 +44,7 @@ export interface BeanieSpec {
 /** The kinds the seed pool may draw: only a kind that has passed the critic round (7 of 10 on shape and material, both heads) ships.
  *  The others still build in the studio, they are just never seeded. Add a kind here when it passes. */
 export const BEANIE_SHIPPED: readonly BeanieKind[] = [];
-const S = (seed: unknown, f: string) => choiceStream(seed, f);
+const S = (seed: unknown, f: string) => publishedStream(seed, f);
 const KIND_W: Readonly<Record<Sex, readonly (readonly [BeanieKind, number])[]>> = {
   f: [["cuffed", 0.4], ["watch", 0.12], ["slouch", 0.14], ["fisherman", 0.12], ["pom", 0.22]],
   m: [["cuffed", 0.5], ["watch", 0.22], ["slouch", 0.08], ["fisherman", 0.15], ["pom", 0.05]],

@@ -6,7 +6,7 @@
 // Item space: origin at the hole's centre, +z the hole axis out of the ear (the stud's face), +y up. Head space: the
 // head's own (+x the character's left, +y up, +z forward).
 import { fnv1a32 } from "@keel-engine/core";
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import {
   add, append, arc, crs, dirToWorld, dot, empty, flatShade, frameOf, gem, lathe, len, nrm, part, scl, sphere, sub, teardrop, toWorld, tube, extrude, slab,
   type Frame, type GemCut, type Part, type V3, type MeshArrays,
@@ -40,7 +40,7 @@ export const EAR_RANGES = {
   post: [0.0006, 0.0012],
 } as const;
 type Range = readonly [number, number];
-const pickR = (r: ReturnType<typeof choiceStream>, w: readonly (readonly [Range, number])[]): Range => pickW(r, w);
+const pickR = (r: ReturnType<typeof publishedStream>, w: readonly (readonly [Range, number])[]): Range => pickW(r, w);
 export function rangeName(kind: "hoop" | "huggie" | "stud" | "drop" | "climber", v: number): string {
   const R = EAR_RANGES[kind] as Record<string, Range>;
   let best = "", bd = Infinity;
@@ -90,7 +90,7 @@ const ornamentVolume = (s: EarringSpec) => { const r = Math.max(0.0012, s.size *
 // ---------------------------------------------------------------- seeding
 
 export interface EarSeedCtx { readonly frame: Sex; /** years; absent: drawn from the seed's own age stream */ readonly age?: number }
-const S = (seed: unknown, f: string) => choiceStream(seed, f);
+const S = (seed: unknown, f: string) => publishedStream(seed, f);
 const between = (r: ReturnType<typeof S>, [a, b]: Range) => +(a + (b - a) * r.f()).toFixed(5);
 
 /** Earring kinds and metals by style cluster (unverified planning weights): the cluster, not the wearer's sex, sets the look. */

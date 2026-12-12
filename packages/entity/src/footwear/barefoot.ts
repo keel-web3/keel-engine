@@ -13,7 +13,7 @@
 // Every added vertex is attached to a skin triangle (barycentric + offset in its frame): poseBarefoot() moves the whole
 // foot from the body's posed skin, and the added vertices also carry the skin's bone weights [foot, ball, calf] for an
 // engine that skins them itself.
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 import { sha256 } from "../wardrobe/sha256.ts";
 import { nailPlateSize } from "../nail-plate.ts";
 
@@ -51,13 +51,13 @@ export interface BarefootChoices {
 /** The foot's own variance from a seed (streams "foot.<field>"); explicit values win. */
 export function barefootOf(seed: unknown, c: BarefootChoices = {}): BarefootRecipe {
   const toeForm = c.toeForm && c.toeForm !== "seeded" ? c.toeForm
-    : choiceStream(seed, "foot.toeForm").weighted<ToeForm>([["egyptian", 5], ["greek", 3], ["square", 2]]);
+    : publishedStream(seed, "foot.toeForm").weighted<ToeForm>([["egyptian", 5], ["greek", 3], ["square", 2]]);
   const nailShape = c.nailShape && c.nailShape !== "seeded" ? c.nailShape
-    : choiceStream(seed, "foot.nailShape").weighted<NailShape>([["squoval", 5], ["square", 3], ["round", 2]]);
+    : publishedStream(seed, "foot.nailShape").weighted<NailShape>([["squoval", 5], ["square", 3], ["round", 2]]);
   const r = (n: number) => Math.round(n * 1e6) / 1e6;
-  const nailFree = typeof c.nailFree === "number" ? c.nailFree : r(choiceStream(seed, "foot.nailFree").between(0.0002, 0.0016));
-  const splay = typeof c.splay === "number" ? c.splay : r(choiceStream(seed, "foot.splay").between(0, 0.035));
-  const callus = typeof c.callus === "number" ? c.callus : r(choiceStream(seed, "foot.callus").between(0.1, 0.7));
+  const nailFree = typeof c.nailFree === "number" ? c.nailFree : r(publishedStream(seed, "foot.nailFree").between(0.0002, 0.0016));
+  const splay = typeof c.splay === "number" ? c.splay : r(publishedStream(seed, "foot.splay").between(0, 0.035));
+  const callus = typeof c.callus === "number" ? c.callus : r(publishedStream(seed, "foot.callus").between(0.1, 0.7));
   return { toeForm, nailShape, nailFree, splay, callus, thong: !!c.thong };
 }
 

@@ -20,7 +20,7 @@ import { HUMANOID_CLIPS } from "./clips.ts";
 import type { ClipPose } from "./clips.ts";
 import { poseSkeleton } from "./rig.ts";
 import type { IkGoal, Skeleton } from "./rig.ts";
-import { choiceStream } from "./species.ts";
+import { publishedStream } from "./species.ts";
 import type { HumanoidSpec } from "./species.ts";
 
 /** What a person can be doing, standing about. */
@@ -370,7 +370,7 @@ export const idleStyle = (over: Partial<IdleStyle> = {}, base: IdleStyle = IDLE_
  * how deeply they breathe. Everything stays in the bands the layers are tested in. `pin` fixes any field afterwards.
  */
 export function idlePersonality(seed: unknown, base: IdleStyle = IDLE_STYLE, pin: Partial<IdleStyle> = {}): IdleStyle {
-  const c = (name: string) => choiceStream(seed, `performance.idle.${name}`);
+  const c = (name: string) => publishedStream(seed, `performance.idle.${name}`);
   const energy = c("energy").f(), fidget = c("fidget").f(), curious = c("curiosity").f(), tire = c("fatigue").f();
   const restless = c("restless").f(), settleRate = c("settle-rate").f(), lead = c("lead").f() * 2 - 1;
   const span = ([a, b]: readonly [number, number], k: number, lo: number, hi: number): [number, number] => [clamp(a * k, lo, hi), clamp(b * k, lo, hi)];

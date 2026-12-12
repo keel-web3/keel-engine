@@ -25,6 +25,7 @@
     "./gait-kernel": "./src/gait-kernel.ts",
     "./seat-fit": "./src/seat-fit.ts",
     "./idles": "./src/idles.ts",
+    "./seed-scheme": "./src/seed-scheme.ts",
     "./locomotion": "./src/locomotion.ts",
     "./locomotion-review": "./src/locomotion-review.ts",
     "./body-diagnostics": "./src/body-diagnostics.ts",

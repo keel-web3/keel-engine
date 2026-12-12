@@ -7,7 +7,7 @@
 // the watch is hidden under the cuff).
 // Wrist space: origin at the wrist crease on the forearm's axis; +s up the forearm toward the elbow, the section plane
 // spanned by `across` (right-handed with the axis) and `dorsal` (out of the back of the wrist).
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { fnv1a32 } from "@keel-engine/core";
 import { add, append, arc, crs, dot, empty, extrude, flatShade, frameOf, gem, lathe, len, nrm, part, scl, slab, sphere, sub, toWorld, tube, dirToWorld, type Frame, type MeshArrays, type Part, type V3 } from "./geom.ts";
 import { JEWELLERY_METALS, GRAMS, type JewelleryMetal } from "./materials.ts";
@@ -76,7 +76,7 @@ const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x ===
 export const watchKey = (w: WatchSpec | null): string => fnv1a32(canon(w ? [w.kind, w.side, w.shape, w.diameter, w.thickness, w.lugWidth, w.bezel, w.dial, w.strap, w.strapThick, w.ease, w.offset, w.crown, w.date] : null)).toString(16).padStart(8, "0");
 export const watchMaterialKey = (w: WatchSpec | null): string => fnv1a32(canon(w ? [w.metal, w.dialColour, w.strapColour, w.cuff] : null)).toString(16).padStart(8, "0");
 
-const S = (seed: unknown, f: string) => choiceStream(seed, f);
+const S = (seed: unknown, f: string) => publishedStream(seed, f);
 const snap2 = (v: number) => Math.round(v / 0.002) * 0.002;
 
 /** A seeded watch or null (none worn). Each primitive draws its own stream. */

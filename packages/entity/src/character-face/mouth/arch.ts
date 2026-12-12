@@ -5,7 +5,7 @@
 // inclined labially per class, with the recipe's diastema, gaps, crowding and marks. The upper arch rides the head, the
 // lower the jaw. Overjet and overbite are MEASURED on the built crowns and the lower arch is moved until they equal the
 // recipe's, so the occlusion check reads exactly what the geometry is. Pure, deterministic.
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { lipInnerZ, type MouthMarks, type V3 } from "./marks.ts";
 import type { CharacterMouth, Fdi, ToothMarkKind, ToothShape } from "./recipe.ts";
 
@@ -225,7 +225,7 @@ export function archLayout(m: CharacterMouth, marks: MouthMarks, opts: { seed?: 
   const labialTarget = Math.min(lipInner, shellFront) - 0.5 * MM;
   const upperEdgeY = st[1] - 1.5 * MM;   // U: the upper incisal edge ~1.5 mm below the stomion with the lips closed
 
-  const cr = choiceStream(opts.seed ?? "mouth", "face.mouth.teeth.crowding.per-tooth");
+  const cr = publishedStream(opts.seed ?? "mouth", "face.mouth.teeth.crowding.per-tooth");
   const crowd = new Map<Fdi, { rot: number; off: number }>();
   for (const q of [1, 2, 3, 4]) for (let p = 1; p <= 8; p++) {
     const front = p <= 3 ? 1 : p <= 5 ? 0.5 : 0.2;

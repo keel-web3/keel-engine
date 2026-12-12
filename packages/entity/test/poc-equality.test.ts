@@ -84,7 +84,7 @@ test("specs: every seed x kind, pins, species and sizes", { skip }, () => {
     const j = J.CHOICES.find((c) => c.name === ch.name)!;
     same("catalogue", [ch.name, ch.reads, ch.options?.filter((o) => !ENGINE_ONLY.has(o))], [j.name, j.reads, j.options]);
     same("catalogue", [...T.readsOf(ch.name)], [...J.readsOf(ch.name)]);
-    for (let s = 0; s < 5; s += 1) { const a = T.choiceStream(s, ch.name); const b = J.choiceStream(s, ch.name); for (let k = 0; k < 4; k += 1) exact("catalogue", a.f(), b.f()); }
+    for (let s = 0; s < 5; s += 1) { const a = T.choiceStream(s, ch.name, { scheme: "v1" }); const b = J.choiceStream(s, ch.name); for (let k = 0; k < 4; k += 1) exact("catalogue", a.f(), b.f()); }
   }
   same("catalogue", T.CHOICES.map((c) => c.name).filter((n) => !ENGINE_CHOICES.has(n)), J.CHOICES.map((c) => c.name));
   same("catalogue", [T.SPECIES, T.EARS, T.KINDS], [J.SPECIES, J.EARS, J.KINDS]);

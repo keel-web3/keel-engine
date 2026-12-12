@@ -3,7 +3,7 @@
 // ear at the ear's own axis, pads compress to a real depth, and the ear must clear the driver. Earrings are probed against
 // the pad ring (headphones.ear-clearance: jewellery moves a hoop, this program never edits one). The worn-around-the-neck
 // state rests on the collar: built and unit-tested now, judged on a body only after the collar P0 (SYSTEM section 11).
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { JEWELLERY_METALS, type JewelleryMetal } from "../jewellery/materials.ts";
 import { pickW } from "../jewellery/priors.ts";
 import {
@@ -34,7 +34,7 @@ export interface HeadphoneSpec {
   /** stem length for earbuds (m): 0 for in-ear without a stem, 0.035-0.045 stem buds (U) */
   readonly stem: number;
 }
-const S = (seed: unknown, f: string) => choiceStream(seed, f);
+const S = (seed: unknown, f: string) => publishedStream(seed, f);
 const KIND_W: Readonly<Record<Sex, readonly (readonly [HeadphoneKind, number])[]>> = {
   f: [["earbuds", 0.58], ["over-ear", 0.24], ["on-ear", 0.1], ["neckband", 0.08]], m: [["earbuds", 0.5], ["over-ear", 0.32], ["on-ear", 0.1], ["neckband", 0.08]],
 };
