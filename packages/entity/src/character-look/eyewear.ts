@@ -309,6 +309,24 @@ export function fitEyewear(spec: EyewearSpec, head: HeadFit): FittedEyewear {
   return { outline: so, centre: [cx, cy], bridge: dbl, hinge, width: 2 * (cx + so.xo + end) };
 }
 
+/** Outermost point of a lens outline at the hardware's height. */
+export function eyewearOuterRimX(points:readonly (readonly [number,number])[],y:number):number {
+  let outer=-Infinity;
+  for(let i=0;i<points.length;i++){
+    const a=points[i]!,b=points[(i+1)%points.length]!;
+    if(y===a[1])outer=Math.max(outer,a[0]);
+    if((y>a[1]&&y<b[1])||(y<a[1]&&y>b[1])){
+      outer=Math.max(outer,a[0]+(b[0]-a[0])*(y-a[1])/(b[1]-a[1]));
+    }
+  }
+  // A custom mount may be slightly outside the outline's vertical extent.
+  if(!Number.isFinite(outer)){
+    const closest=points.reduce((a,b)=>Math.abs(a[1]-y)<=Math.abs(b[1]-y)?a:b);
+    outer=closest[0];
+  }
+  return outer;
+}
+
 // ---------------------------------------------------------------- contact
 
 /**
