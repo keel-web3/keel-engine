@@ -62,13 +62,19 @@ export interface EarringSpec {
   /** pave: a row of tiny stones on a huggie / climber */
   readonly pave: boolean;
 }
-export interface Piercing { readonly site: EarSiteName; readonly item: EarringSpec }
+/** Optional recipe controls in metres, relative to the anatomical site. */
+export interface EarAnchor {
+  readonly padding?: number;
+  readonly offset?: readonly [up: number, forward: number];
+}
+export interface Piercing { readonly site: EarSiteName; readonly item: EarringSpec; readonly anchor?: EarAnchor }
 export interface EarJewellery { readonly L: readonly Piercing[]; readonly R: readonly Piercing[] }
 
 const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (typeof x === "number" ? +x.toFixed(6) : x));
 /** The stage key: what the geometry and the sim read (the metal's colour is material only). */
 export function earringKey(e: EarJewellery): string {
-  const strip = (p: Piercing) => [p.site, p.item.kind, p.item.size, p.item.gauge, p.item.stone?.kind ?? null, p.item.stone?.size ?? null, p.item.stone?.setting ?? null, p.item.ornament, p.item.pave];
+  const strip = (p: Piercing) => [p.site, p.item.kind, p.item.size, p.item.gauge, p.item.stone?.kind ?? null, p.item.stone?.size ?? null, p.item.stone?.setting ?? null, p.item.ornament, p.item.pave,
+    ...(p.anchor ? [[p.anchor.padding ?? null, p.anchor.offset ?? null]] : [])];
   return fnv1a32(canon([e.L.map(strip), e.R.map(strip)])).toString(16).padStart(8, "0");
 }
 export const earringMaterialKey = (e: EarJewellery): string => fnv1a32(canon([e.L, e.R].map((s) => s.map((p) => [p.item.metal, p.item.stone?.colour])))).toString(16).padStart(8, "0");
@@ -191,10 +197,15 @@ export interface EarModel {
   snap(p: V3): { p: V3; n: V3; d: number };
   /** the tissue's thickness at p (m): the lobe ~4 mm, the helix's rim ~2 mm */
   thickness(p: V3): number;
+  /** Exact lobe tissue at a proposed hole, or null when the vertex surface cannot hold it. */
+  measureLobe?(guess: V3): { p: V3; n: V3; thick: number } | null;
+  /** Intersections with the lobe flap in head space, along the outward X ray. */
+  lobeRay?(y: number, z: number): { outer: number; inner: number } | null;
 }
 export interface Site { readonly name: EarSiteName; readonly side: "L" | "R"; /** hole centre */ readonly p: V3; /** hole axis out of the ear */ readonly n: V3; readonly up: V3; readonly thick: number; readonly frame: Frame }
+export interface EarSiteFit extends EarAnchor { readonly gauge?: number }
 
-export function resolveSite(m: EarModel, name: EarSiteName): Site {
+function siteGuess(m: EarModel, name: EarSiteName): V3 {
   const out = m.side === "L" ? 1 : -1;
   const idx = name === "lobe1" ? 0 : name === "lobe2" ? 1 : name === "lobe3" ? 2 : -1;
   let guess: V3;
@@ -203,6 +214,66 @@ export function resolveSite(m: EarModel, name: EarSiteName): Site {
   else if (name === "upper-helix") guess = add(m.top, [out * 0.001, -0.007, 0.0]);
   else if (name === "tragus") guess = m.tragus;
   else guess = lerpV(m.tragus, m.top, 0.5, [out * -0.002, 0, -0.012]);
+  return guess;
+}
+
+/** Fit a real character's hole without falling back to a nearby patch of cheek. */
+export function fitEarSite(m: EarModel, name: EarSiteName, options: EarSiteFit = {}): Site | null {
+  if (!name.startsWith("lobe")) return resolveSite(m, name);
+  if (!m.lobeRay && !m.measureLobe) return resolveSite(m, name);
+  const guess = siteGuess(m, name);
+  const hit = m.lobeRay ? measuredLobe(m, name, guess, options) : m.measureLobe!(guess);
+  if (!hit) return null;
+  const { n, thick } = hit;
+  const p = sub(hit.p, scl(n, thick / 2));
+  return { name, side: m.side, p, n, up: [0, 1, 0], thick, frame: frameOf(p, n, [0, 1, 0]) };
+}
+
+function measuredLobe(m: EarModel, name: EarSiteName, guess: V3, options: EarSiteFit): { p: V3; n: V3; thick: number } | null {
+  const bounded = (v: number | undefined, lo: number, hi: number, fallback: number) =>
+    v !== undefined && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : fallback;
+  const gauge = bounded(options.gauge, ...EAR_RANGES.gauge, EAR_RANGES.gauge[0]);
+  const padding = bounded(options.padding, 0, .0012, .00035);
+  const edge = gauge * .5 + padding;
+  const minimum = Math.max(.0012, gauge + 2 * padding);
+  const out = m.side === "L" ? 1 : -1;
+  const targetY = guess[1] + (name === "lobe1" ? -.0018 : .0018) + bounded(options.offset?.[0], -.0015, .0015, 0);
+  const targetZ = guess[2] + bounded(options.offset?.[1], -.003, .003, 0);
+  const measure = (y: number, z: number) => {
+    const ray = m.lobeRay!(y, z);
+    if (!ray || !Number.isFinite(ray.outer + ray.inner) || ray.outer < out * m.lobe[0] - .009) return null;
+    const thick = ray.outer - ray.inner;
+    return thick >= minimum && thick <= .014 ? { outer: ray.outer, thick } : null;
+  };
+  let best: { p: V3; n: V3; thick: number } | null = null;
+  let error = Infinity;
+  // Where the free bottom of a lobe is narrow, the first hole may sit
+  // slightly higher within its own band. Keep the lower point preferred.
+  const upperSteps = name === "lobe1" ? 8 : 3;
+  for (let j = -3; j <= upperSteps; j++) for (let k = -10; k <= 10; k++) {
+    const y = targetY + j * .0005, z = targetZ + k * .0005;
+    const ray = measure(y, z);
+    if (!ray) continue;
+    const cost = (2 * j * j + .5 * k * k) * .00015 - Math.min(ray.thick, .007) * .8;
+    // At the lobe-to-head junction a lateral sample can lose the gap
+    // behind the flap. Prefer surrounding support without requiring an
+    // isolated flap on every side of an otherwise measured channel.
+    const supportBonus = .00005;
+    if (cost - 4 * supportBonus >= error) continue;
+    const supportAt = (r: number) => [measure(y - r, z), measure(y + r, z), measure(y, z - r), measure(y, z + r)].filter(Boolean).length;
+    const support = supportAt(edge);
+    const score = cost - support * supportBonus;
+    // A fold behind the lobe can obscure the second hit on the wider
+    // rays. Require a coherent local patch and keep the full depth floor.
+    if (score >= error || (support < 2 && supportAt(edge * .35) < 2)) continue;
+    error = score;
+    best = { p: [out * ray.outer, y, z], n: [out, 0, 0], thick: ray.thick };
+  }
+  return best;
+}
+
+export function resolveSite(m: EarModel, name: EarSiteName): Site {
+  const guess = siteGuess(m, name);
   const s = m.snap(guess);
   const thick = Math.max(0.0012, Math.min(0.006, m.thickness(s.p)));
   let n = s.n;
@@ -252,12 +323,20 @@ export function hoopPath(Rc: number, gap = 0.04, n = 56): V3[] {
   return out;
 }
 
-export interface EarParts { readonly parts: readonly Part[]; /** item-space centre of mass (m) */ readonly com: V3; readonly mass: number }
+export interface EarParts {
+  readonly parts: readonly Part[];
+  /** Fine links whose authored radius can be passed to a wire-coverage renderer. */
+  readonly wireParts?: readonly { part: Part; radius: number }[];
+  /** Item-space centre of mass (m). */
+  readonly com: V3;
+  readonly mass: number;
+}
 
 /** An earring's parts in item space. drop: nodes (item space, anchor first) from the sim, else a straight hang. */
 export function earringParts(spec: EarringSpec, thick: number, o: { nodes?: readonly V3[]; tissueFrame?: Frame; climber?: readonly V3[] } = {}): EarParts {
   const parts: Part[] = [];
   const g = spec.gauge, mass = earringMass(spec);
+  let wireParts: { part: Part; radius: number }[] | undefined;
   let com: V3 = [0, 0, 0];
   const front = thick / 2;
   switch (spec.kind) {
