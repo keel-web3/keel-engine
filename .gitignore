@@ -16,3 +16,6 @@ zk/**/target/
 
 # Local native and WebAssembly builds
 /native/build/
+
+# Foundry build output of the stable seed contracts
+packages/core/contracts/cache/

@@ -5,6 +5,14 @@
 export { createRoll, deriveSeed, normalizeSeed, seedFromToken, stream } from "./rng.ts";
 export type { Roll, Seed, Stream, SubStream, Weighted } from "./rng.ts";
 
+// Stable seeds (scheme v2): keyed fields, rendezvous picks, rerolls; the same bytes as contracts/src/StableSeed.sol.
+export {
+  SEED_SCHEME_DEFAULT, SEED_SCHEME_V1, SEED_SCHEME_V2, STABLE_WEIGHT_LIMIT, createRerollBook, drawOf, epochOf, fieldEpochOf, fieldId, fieldStream, hexOf,
+  keyText, nameId, optionKeyOf, rendezvous, rerollFieldKey, rerollSeed, seedBytes32, seedStream, tokenReroll, tokenSeedStream,
+} from "./stable-seed.ts";
+export type { FieldStream, RerollBook, RerollEntry, RerollRange, SeedScheme, SeedStream, SeedStreamOptions } from "./stable-seed.ts";
+export { keccak256 } from "./keccak.ts";
+
 export {
   FRONT, RIGHT, UP, cameraBasis, fromNocturnesYaw, frontOf, localToWorld, moveFromView, rightOf, toNocturnesYaw, worldToLocal, wrapAngle, yawOf, yawTo,
 } from "./frame.ts";

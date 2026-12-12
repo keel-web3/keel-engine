@@ -1,0 +1,16 @@
+# The stable seed contracts and their parity tests against the JS golden vectors (../test/fixtures).
+#   cd packages/core/contracts && forge test -vv
+# No libraries: the tests call the cheatcodes they need through a local interface.
+[profile.default]
+src = "src"
+test = "test"
+out = "out"
+cache_path = "cache"
+libs = []
+solc_version = "0.8.28"
+optimizer = true
+optimizer_runs = 200
+# The parity tests parse a 200 KB fixture per value read: give them room (the gas figures come from test_gas).
+gas_limit = "18446744073709551615"
+memory_limit = 1073741824
+fs_permissions = [{ access = "read", path = "../test/fixtures" }]
