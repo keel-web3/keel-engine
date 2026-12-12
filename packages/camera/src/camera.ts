@@ -188,6 +188,31 @@ function armTo(rig: Arm, hit: number, dt: number, rate: number): number {
 /** A little room kept off a surface the arm stopped at, so the next sweep can start from there. */
 export const SKIN = 0.08;
 
+/** Radius enclosing the eye and all four perspective near-plane corners (vertical fov in radians). */
+export function nearPlaneRadius(near: number, fov: number, aspect: number): number {
+  const halfHeight = near * Math.tan(fov / 2);
+  return Math.hypot(near, halfHeight, halfHeight * aspect);
+}
+
+/** A straight inspection arm with a caller-controlled pivot and requested eye.
+ * World geometry may change between steps. A reset starts directly at the next safe distance. */
+export function createInspectionArm(recover = 8) {
+  const state: Arm = { arm: null, armVel: 0 };
+  let recovering = false;
+  return {
+    reset() { state.arm = null; state.armVel = 0; recovering = false; },
+    step(world: CameraWorld, pivot: Vec3Like, requested: Vec3Like, radius: number, dt: number) {
+      const hit = sphereCast(world, pivot, requested, radius);
+      const full = len(sub(requested, pivot));
+      if (hit < full - 1e-4) recovering = true;
+      if (!recovering) { state.arm = full; state.armVel = 0; return copy3(requested); }
+      const distance = armTo(state, hit, clamp(dt, 0, 0.05), recover);
+      if (full - distance < 1e-4) recovering = false;
+      return along(pivot, requested, distance);
+    },
+  };
+}
+
 /** The outward normal of the nearest solid at p. */
 export function normalAt(world: CameraWorld | null | undefined, p: Vec3Like): Vec3 {
   let best = Infinity;
