@@ -21,6 +21,7 @@ export type {
 } from "./species.ts";
 
 export { DEFAULT_MATERIALS, MAX_CAPSULES, lowestY, materialFor, partsOf, skinOf } from "./skin.ts";
+export { fitWrap, type WrapFitRecipe } from "./wrap-fit.ts";
 export type { Capsule, MaterialTable, Role, SkinOptions } from "./skin.ts";
 
 export {

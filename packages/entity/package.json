@@ -47,7 +47,21 @@
     "./parametric-body": "./src/parametric-body.ts",
     "./body-recipe": "./src/body-recipe.ts",
     "./body-weights": "./src/body-weights.ts",
-    "./neck-chain": "./src/character-face/neck-chain.ts"
+    "./neck-chain": "./src/character-face/neck-chain.ts",
+    "./attachment-audit": "./src/attachment-audit.ts",
+    "./socket-motion": "./src/socket-motion.ts",
+    "./joint-audit": "./src/joint-audit.ts",
+    "./fit-range": "./src/fit-range.ts",
+    "./flexible-line": "./src/flexible-line.ts",
+    "./hand-grip": "./src/hand-grip.ts",
+    "./garment/layer-edge": "./src/garment/layer-edge.ts",
+    "./garment/coverage-audit": "./src/garment/coverage-audit.ts",
+    "./garment/coverage-edge": "./src/garment/coverage-edge.ts",
+    "./garment/surface-attachment": "./src/garment/surface-attachment.ts",
+    "./garment/radial-contact": "./src/garment/radial-contact.ts",
+    "./garment/pinned-fabric": "./src/garment/pinned-fabric.ts",
+    "./wardrobe": "./src/wardrobe/index.ts",
+    "./wardrobe/weighted-choice": "./src/wardrobe/weighted-choice.ts"
   },
   "dependencies": {
     "@keel-engine/codec": "workspace:*",
