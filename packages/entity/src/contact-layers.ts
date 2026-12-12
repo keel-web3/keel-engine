@@ -386,6 +386,23 @@ function rayTriangle(ox: number, oy: number, oz: number, dx: number, dy: number,
   return (e2x * qx + e2y * qy + e2z * qz) * inv;
 }
 
+/** Closest facing shell on either side of a point along a unit normal.
+ * Returns an outward hit when available, or the closest inward hit. */
+export function facingShellOffset(shell: ShellBound, point: V3, direction: V3, search: number): number | undefined {
+  const candidates = shellProbeCandidates(shell, point, search);
+  if (!candidates) return;
+  const [dx, dy, dz] = direction;
+  let outside = Infinity, inside = -Infinity;
+  for (const t of candidates) {
+    const n = t * 3;
+    if (shell.normals[n]! * dx + shell.normals[n + 1]! * dy + shell.normals[n + 2]! * dz < .1) continue;
+    const h = rayTriangle(...point, dx, dy, dz, shell.triangles, t * 9);
+    if (h >= 0 && h <= search) outside = Math.min(outside, h);
+    if (h < 0 && h >= -search) inside = Math.max(inside, h);
+  }
+  return outside < Infinity ? outside : inside > -Infinity ? inside : undefined;
+}
+
 function shellProbeCandidates(shell: ShellBound, [px, py, pz]: V3, search: number) {
   if (!(search > 0 && search <= shell.reach)) throw new RangeError("Shell query exceeds its indexed reach");
   const [ox, oy, oz] = shell.origin, [nx, ny, nz] = shell.dims;
