@@ -325,7 +325,7 @@ export class HemDrape {
       const o = k * 3;
       const vx = (x[o]! - xp[o]!) * keep, vy = (x[o + 1]! - xp[o + 1]!) * keep, vz = (x[o + 2]! - xp[o + 2]!) * keep;
       xp[o] = x[o]!; xp[o + 1] = x[o + 1]!; xp[o + 2] = x[o + 2]!;
-      x[o] += vx; x[o + 1] += vy - g; x[o + 2] += vz;
+      x[o]! += vx; x[o + 1]! += vy - g; x[o + 2]! += vz;
     }
     for (let j = 0; j < N; j++) for (let c = 0; c < 3; c++) {
       const o = j * 3 + c; xp[o] = x[o]!; x[o] = pinFrom[o]! + (pinTo[o]! - pinFrom[o]!) * u;
@@ -351,10 +351,10 @@ export class HemDrape {
         }
         const al = at[m]!;
         let dl: number;
-        if (al > 0) { dl = (-C - al * lam[m]!) / (w + al); lam[m] += dl; } else dl = -C / w;
+        if (al > 0) { dl = (-C - al * lam[m]!) / (w + al); lam[m]! += dl; } else dl = -C / w;
         const k = dl / d, sx = dx * k, sy = dy * k, sz = dz * k;
-        x[oa] -= sx * wa; x[oa + 1] -= sy * wa; x[oa + 2] -= sz * wa;
-        x[ob] += sx * wb; x[ob + 1] += sy * wb; x[ob + 2] += sz * wb;
+        x[oa]! -= sx * wa; x[oa + 1]! -= sy * wa; x[oa + 2]! -= sz * wa;
+        x[ob]! += sx * wb; x[ob + 1]! += sy * wb; x[ob + 2]! += sz * wb;
       }
       this.stats.constraints += M;
       for (let k = N; k < P; k++) this.collide(k, f, knee);
@@ -369,7 +369,7 @@ export class HemDrape {
       const tl = Math.sqrt(tx * tx + ty * ty + tz * tz), dep = this.depth[k]!;
       if (tl < 1e-12) continue;
       const cut = tl < mu.s * dep ? 1 : Math.min(1, mu.k * dep / tl);
-      x[o] -= tx * cut; x[o + 1] -= ty * cut; x[o + 2] -= tz * cut;
+      x[o]! -= tx * cut; x[o + 1]! -= ty * cut; x[o + 2]! -= tz * cut;
     }
     // one projection pass on the shoe contacts after friction: a tangential step over a concave join (the shaft into the
     // heel counter) ends inside; out along the field's normal to the radius, the bookkeeping (contact, depth, the swept
@@ -382,7 +382,7 @@ export class HemDrape {
         const d = placedDistance(f.shoe, p, n); this.stats.lookups++;
         if (d >= rad) continue;
         const nl = Math.sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]); if (nl < 1e-9) continue;
-        const dd = rad - d; x[o] += n[0] / nl * dd; x[o + 1] += n[1] / nl * dd; x[o + 2] += n[2] / nl * dd;
+        const dd = rad - d; x[o]! += n[0] / nl * dd; x[o + 1]! += n[1] / nl * dd; x[o + 2]! += n[2] / nl * dd;
         if (x[o + 1]! < f.floorY + rad) x[o + 1] = f.floorY + rad;
       }
     }
@@ -519,7 +519,7 @@ export class HemDrape {
           nx += (out[0] - nx) * w; ny += (out[1] - ny) * w; nz += (out[2] - nz) * w;
         }
         const dx = nx - x[o]!, dy = ny - x[o + 1]!, dz = nz - x[o + 2]!;
-        x[o] = nx; x[o + 1] = ny; x[o + 2] = nz; xp[o] += dx; xp[o + 1] += dy; xp[o + 2] += dz;
+        x[o] = nx; x[o + 1] = ny; x[o + 2] = nz; xp[o]! += dx; xp[o + 1]! += dy; xp[o + 2]! += dz;
       }
     }
   }
@@ -612,8 +612,8 @@ function columnInverse(R: number): Float64Array {
     for (let i = 0; i < R; i++) { I[i * R + i] = 1; if (i === 0 || i === R - 1) A[i * R + i] = 1; else { A[i * R + i - 1] = 1 / 6; A[i * R + i] = 4 / 6; A[i * R + i + 1] = 1 / 6; } }
     for (let c = 0; c < R; c++) {
       const pv = A[c * R + c]!;
-      for (let k = 0; k < R; k++) { A[c * R + k] /= pv; I[c * R + k] /= pv; }
-      for (let r = 0; r < R; r++) { if (r === c) continue; const f = A[r * R + c]!; if (!f) continue; for (let k = 0; k < R; k++) { A[r * R + k] -= f * A[c * R + k]!; I[r * R + k] -= f * I[c * R + k]!; } }
+      for (let k = 0; k < R; k++) { A[c * R + k]! /= pv; I[c * R + k]! /= pv; }
+      for (let r = 0; r < R; r++) { if (r === c) continue; const f = A[r * R + c]!; if (!f) continue; for (let k = 0; k < R; k++) { A[r * R + k]! -= f * A[c * R + k]!; I[r * R + k]! -= f * I[c * R + k]!; } }
     }
     M = I; _ccol.set(R, M);
   }
@@ -681,7 +681,7 @@ export function hemSurface(h: HemDrape, around = 3, along = 2, out?: HemSurface)
  *  gradient points along the surface. */
 function fdGradient(shoe: PlacedField, p: V3, n: V3): void {
   const e = 0.001, q: V3 = [p[0], p[1], p[2]];
-  for (let a = 0; a < 3; a++) { q[a] = p[a] + e; const hi = placedValue(shoe, q); q[a] = p[a] - e; const lo = placedValue(shoe, q); q[a] = p[a]; n[a] = (hi - lo) / (2 * e); }
+  for (let a = 0; a < 3; a++) { q[a] = p[a]! + e; const hi = placedValue(shoe, q); q[a] = p[a]! - e; const lo = placedValue(shoe, q); q[a] = p[a]!; n[a] = (hi - lo) / (2 * e); }
 }
 
 /** Push the surface's inner wall out of the shoe (render belt and braces between particles: a convex shoe bulges

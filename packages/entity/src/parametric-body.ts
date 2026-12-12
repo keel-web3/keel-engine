@@ -279,7 +279,7 @@ function addAxis(rest: Float64Array, ax: { pos: Sparse; neg: Sparse | null } | u
   const t = v > 0 ? ax.pos : ax.neg;
   if (!t) return;
   const w = Math.abs(v) * s;
-  for (let j = 0; j < t.idx.length; j++) { const k = t.idx[j]! * 3; rest[k] += w * t.d[j * 3]!; rest[k + 1] += w * t.d[j * 3 + 1]!; rest[k + 2] += w * t.d[j * 3 + 2]!; }
+  for (let j = 0; j < t.idx.length; j++) { const k = t.idx[j]! * 3; rest[k]! += w * t.d[j * 3]!; rest[k + 1]! += w * t.d[j * 3 + 1]!; rest[k + 2]! += w * t.d[j * 3 + 2]!; }
 }
 
 /* ------------------------------------------------------------------ stage: shaped body */
@@ -327,8 +327,8 @@ export function shapeBody(basis: SharedBasis, body: BodyParams): ShapedBody {
   const rest = Float64Array.from(basis.base);
   // macro: weights -> K coefficients -> one weighted sum of components
   const c = new Float64Array(K);
-  for (const [n, w] of macroWeights(body)) { const t = basis.targetIndex.get(n); if (t === undefined) continue; for (let k = 0; k < K; k++) c[k] += w * basis.coef[t * K + k]!; }
-  for (let k = 0; k < K; k++) { const ck = c[k]!; if (!ck) continue; const u = basis.comps[k]!; for (let i = 0; i < D; i++) rest[i] += ck * u[i]!; }
+  for (const [n, w] of macroWeights(body)) { const t = basis.targetIndex.get(n); if (t === undefined) continue; for (let k = 0; k < K; k++) c[k]! += w * basis.coef[t * K + k]!; }
+  for (let k = 0; k < K; k++) { const ck = c[k]!; if (!ck) continue; const u = basis.comps[k]!; for (let i = 0; i < D; i++) rest[i]! += ck * u[i]!; }
   const shape: Record<string, number> = { ...body.shape };
   const cor = basis.data.correct, g = clamp01(body.gender);
   if (cor) for (const k of new Set([...Object.keys(cor.female), ...Object.keys(cor.male)])) shape[k] = (shape[k] ?? 0) + (1 - g) * (cor.female[k] ?? 0) + g * (cor.male[k] ?? 0);
@@ -337,7 +337,7 @@ export function shapeBody(basis: SharedBasis, body: BodyParams): ShapedBody {
   let y0 = Infinity, y1 = -Infinity;
   for (let k = 0; k < basis.nBody; k++) { const y = rest[k * 3 + 1]!; if (y < y0) y0 = y; if (y > y1) y1 = y; }
   const s = body.stature / (y1 - y0);
-  for (let k = 0; k < nv; k++) { rest[k * 3] *= s; rest[k * 3 + 1] = (rest[k * 3 + 1]! - y0) * s; rest[k * 3 + 2] *= s; }
+  for (let k = 0; k < nv; k++) { rest[k * 3]! *= s; rest[k * 3 + 1] = (rest[k * 3 + 1]! - y0) * s; rest[k * 3 + 2]! *= s; }
   const mean = (ids: readonly number[]): Vec3 => { let x = 0, y = 0, z = 0; for (const i of ids) { x += rest[i * 3]!; y += rest[i * 3 + 1]!; z += rest[i * 3 + 2]!; } const n = ids.length || 1; return [x / n, y / n, z / n]; };
   const restHead = basis.data.joints.map((j) => mean(j[0]!)), restTail = basis.data.joints.map((j) => mean(j[1]!));
   const bi = (n: string) => basis.data.bones.indexOf(n);
@@ -573,7 +573,7 @@ export function createBody(basisOrData: SharedBasis | BodyBasisData, person: Per
   const nv = data.nv, nr = data.nRender, nb = data.bones.length;
   // per person: the shaped rest + the face delta (scaled like the body); the skeleton comes from the body stage only
   const rest = Float64Array.from(shaped.rest);
-  for (let j = 0; j < face.idx.length; j++) { const k = face.idx[j]! * 3; if (face.idx[j]! >= nr) continue; for (let c = 0; c < 3; c++) rest[k + c] += face.d[j * 3 + c]! * shaped.scale; }
+  for (let j = 0; j < face.idx.length; j++) { const k = face.idx[j]! * 3; if (face.idx[j]! >= nr) continue; for (let c = 0; c < 3; c++) rest[k + c]! += face.d[j * 3 + c]! * shaped.scale; }
   void nv;
   const restHead = shaped.restHead, restTail = shaped.restTail, stature = shaped.stature;
   const parents = data.parents;
@@ -637,11 +637,11 @@ export function createBody(basisOrData: SharedBasis | BodyBasisData, person: Per
       const ux = positions[b]! - positions[a]!, uy = positions[b + 1]! - positions[a + 1]!, uz = positions[b + 2]! - positions[a + 2]!;
       const vx = positions[c]! - positions[a]!, vy = positions[c + 1]! - positions[a + 1]!, vz = positions[c + 2]! - positions[a + 2]!;
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      normals[a] += nx; normals[a + 1] += ny; normals[a + 2] += nz;
-      normals[b] += nx; normals[b + 1] += ny; normals[b + 2] += nz;
-      normals[c] += nx; normals[c + 1] += ny; normals[c + 2] += nz;
+      normals[a]! += nx; normals[a + 1]! += ny; normals[a + 2]! += nz;
+      normals[b]! += nx; normals[b + 1]! += ny; normals[b + 2]! += nz;
+      normals[c]! += nx; normals[c + 1]! += ny; normals[c + 2]! += nz;
     }
-    for (let i = 0; i < N; i++) { const l = Math.hypot(normals[i * 3]!, normals[i * 3 + 1]!, normals[i * 3 + 2]!) || 1; normals[i * 3] /= l; normals[i * 3 + 1] /= l; normals[i * 3 + 2] /= l; }
+    for (let i = 0; i < N; i++) { const l = Math.hypot(normals[i * 3]!, normals[i * 3 + 1]!, normals[i * 3 + 2]!) || 1; normals[i * 3]! /= l; normals[i * 3 + 1]! /= l; normals[i * 3 + 2]! /= l; }
   }
   refine(rest, restRender);
   const adj = basis.adj;
@@ -653,9 +653,9 @@ export function createBody(basisOrData: SharedBasis | BodyBasisData, person: Per
       const n1 = cross(sub(p(b), p(a)), sub(p(c), p(a)));
       const n2 = d === c ? [0, 0, 0] as Vec3 : cross(sub(p(c), p(a)), sub(p(d), p(a)));
       const fn = add(n1, n2);
-      for (const i of d === c ? [a, b, c] : [a, b, c, d]) { nn[i * 3] += fn[0]; nn[i * 3 + 1] += fn[1]; nn[i * 3 + 2] += fn[2]; }
+      for (const i of d === c ? [a, b, c] : [a, b, c, d]) { nn[i * 3]! += fn[0]; nn[i * 3 + 1]! += fn[1]; nn[i * 3 + 2]! += fn[2]; }
     }
-    for (let i = 0; i < nr; i++) { const l = Math.hypot(nn[i * 3]!, nn[i * 3 + 1]!, nn[i * 3 + 2]!) || 1; nn[i * 3] /= l; nn[i * 3 + 1] /= l; nn[i * 3 + 2] /= l; }
+    for (let i = 0; i < nr; i++) { const l = Math.hypot(nn[i * 3]!, nn[i * 3 + 1]!, nn[i * 3 + 2]!) || 1; nn[i * 3]! /= l; nn[i * 3 + 1]! /= l; nn[i * 3 + 2]! /= l; }
     return nn;
   };
   const cageP = (i: number): Vec3 => [cage[i * 3]!, cage[i * 3 + 1]!, cage[i * 3 + 2]!];
@@ -698,7 +698,7 @@ export function createBody(basisOrData: SharedBasis | BodyBasisData, person: Per
           const d = pl.d - sink - dot(pl.n, p);
           if (d > 0) {
             worst = Math.max(worst, d);
-            cage[i * 3] += pl.n[0] * d; cage[i * 3 + 1] += pl.n[1] * d; cage[i * 3 + 2] += pl.n[2] * d;
+            cage[i * 3]! += pl.n[0] * d; cage[i * 3 + 1]! += pl.n[1] * d; cage[i * 3 + 2]! += pl.n[2] * d;
             comp[i] = Math.max(comp[i]!, d);
           }
         }
@@ -718,7 +718,7 @@ export function createBody(basisOrData: SharedBasis | BodyBasisData, person: Per
         if (e <= 0) continue;
         let n: Vec3 = [nn[i * 3]!, nn[i * 3 + 1]!, nn[i * 3 + 2]!];
         for (const pl of planes) { const t = dot(n, pl.n); if (t < 0) n = sub(n, scl(pl.n, t)); }
-        cage[i * 3] += n[0] * e; cage[i * 3 + 1] += n[1] * e; cage[i * 3 + 2] += n[2] * e;
+        cage[i * 3]! += n[0] * e; cage[i * 3 + 1]! += n[1] * e; cage[i * 3 + 2]! += n[2] * e;
       }
       refine(cage, positions); computeNormals();
       return depthOut;

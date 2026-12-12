@@ -281,9 +281,9 @@ export function meshRims(triangles: ArrayLike<number>): Uint8Array {
   const rimVertex = new Uint8Array(weld.size), out = new Uint8Array(count);
   for (let t = 0; t < count; t++) for (let e = 0; e < 3; e++) {
     const a = ids[t * 3 + e]!, b = ids[t * 3 + (e + 1) % 3]!;
-    if (uses.get(edge(a, b)) === 1) { out[t] |= 1 << e; rimVertex[a] = rimVertex[b] = 1; }
+    if (uses.get(edge(a, b)) === 1) { out[t]! |= 1 << e; rimVertex[a] = rimVertex[b] = 1; }
   }
-  for (let t = 0; t < count; t++) for (let c = 0; c < 3; c++) if (rimVertex[ids[t * 3 + c]!]) out[t] |= 8 << c;
+  for (let t = 0; t < count; t++) for (let c = 0; c < 3; c++) if (rimVertex[ids[t * 3 + c]!]) out[t]! |= 8 << c;
   return out;
 }
 
