@@ -5,7 +5,7 @@
 // it reads). Fixed-order arithmetic, no time, no RNG outside choiceStream.
 import { fnv1a32 } from "@keel-engine/core";
 import { sha256, toHex } from "@keel-engine/codec";
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 import { checkPopulation, populationHash, solve, type Driver, type Population, type ProportionRecord } from "../proportion.ts";
 import type { RollGate } from "./assets.ts";
 import type { CharacterDoc, Condition, Dist, Frame, Generator, Issue, Pack, Primitive, Prior, PriorRow, FlagRow, Recipe, Resolved, Source, TaxonomyNode, Value } from "./types.ts";
@@ -54,7 +54,7 @@ export function clampValue(p: Primitive, v: Value): Value {
 // ---------------------------------------------------------------- seeded draws
 
 function draw(d: Dist, seed: string | number, path: string): Value {
-  const r = choiceStream(seed, path);
+  const r = publishedStream(seed, path);
   switch (d.kind) {
     case "const": return d.value;
     case "uniform": return d.lo + (d.hi - d.lo) * r.f();
@@ -366,7 +366,7 @@ export function createCatalogue(packs: readonly Pack[], opts: CatalogueOptions =
         // version; an asset made for someone (randomPick false) never enters it)
         const cands = gate ? gate.index.pool(n.id, attrV).map((ref) => recipe(ref)).filter((r): r is Recipe => !!r && gate.assets.get(r.id)?.randomPick !== false && ok(r)) : recipesOf(n.id).filter(ok);
         if (!cands.length) continue;
-        const rs = choiceStream(seed, "pick." + n.id);
+        const rs = publishedStream(seed, "pick." + n.id);
         const tot = cands.reduce((s, r) => s + r.rarity[doc.frame], 0);
         let u = (n.spread ? spreadU(seed, "pick." + n.id, rs.f()) : rs.f()) * tot, pick = cands[cands.length - 1]!;
         for (const r of cands) { if ((u -= r.rarity[doc.frame]) < 0) { pick = r; break; } }

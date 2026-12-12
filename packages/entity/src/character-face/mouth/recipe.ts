@@ -4,7 +4,7 @@
 // RNG. The record is data only; mouth/arch.ts and mouth/teeth.ts turn it (plus the face's MouthMarks) into geometry.
 // Priors are marked in PRIOR_NOTES: "S" from a published survey or table (the citation), "U" a planning estimate (amber).
 import type { Stream, Weighted } from "@keel-engine/core";
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import type { CharacterFace } from "../recipe.ts";
 
 /** FDI tooth number: quadrant 1 upper right, 2 upper left, 3 lower left, 4 lower right; position 1 central .. 8 third molar */
@@ -79,7 +79,7 @@ export const PRIOR_NOTES: Readonly<Record<string, string>> = {
   "tongue.size": "U",
 };
 
-const S = (seed: unknown, field: string): Stream => choiceStream(seed, `face.mouth.${field}`);
+const S = (seed: unknown, field: string): Stream => publishedStream(seed, `face.mouth.${field}`);
 const zOf = (r: Stream): number => (r.f() + r.f() + r.f() + r.f() - 2) * 1.7320508075688772;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 const W = <T,>(e: readonly (readonly [T, number])[]): Weighted<T> => e;

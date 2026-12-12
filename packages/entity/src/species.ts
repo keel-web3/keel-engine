@@ -214,11 +214,26 @@ export function optionsOf<K extends ChoiceName>(name: K, made: Readonly<ChoiceVa
 }
 
 /**
- * The choice's own stream: one seed, one label per choice. (Derived twice: once
- * for the entity, once for the choice -- neighbouring seeds like "1", "2", "3"
- * otherwise start their first draws close together.)
+ * The stream every generator KEEL published before stable seeds draws from: the choice's own positional stream,
+ * one seed, one label per choice, derived twice -- once for the entity, once for the choice -- since neighbouring
+ * seeds like "1", "2", "3" otherwise start their first draws close together. Frozen: published outputs never move.
+ * Inside withSeedScheme("v2", ...) (seed-scheme.ts) it draws from the stable scheme instead, for a generator's new
+ * revision. (The public choiceStream, stable by default, lives in seed-scheme.ts, so runtimes that only replay
+ * published generators don't carry keccak.)
  */
-export const choiceStream = (seed: unknown, name: string): Stream => stream(createRoll(deriveSeed(deriveSeed(String(seed), "entity"), name)), 0);
+export function publishedStream(seed: unknown, name: string): Stream {
+  return revisionStream ? revisionStream(seed, name) : v1Stream(seed, name);
+}
+/** The v1 positional choice stream. */
+export const v1Stream = (seed: unknown, name: string): Stream => stream(createRoll(deriveSeed(deriveSeed(String(seed), "entity"), name)), 0);
+
+let revisionStream: ((seed: unknown, name: string) => Stream) | undefined;
+/** (seed-scheme.ts's withSeedScheme: run `fn` with publishedStream drawing from `impl`; restored after.) */
+export function withRevisionStream<T>(impl: ((seed: unknown, name: string) => Stream) | undefined, fn: () => T): T {
+  const was = revisionStream;
+  revisionStream = impl;
+  try { return fn(); } finally { revisionStream = was; }
+}
 
 // ---------------------------------------------------------------- specs
 
@@ -314,7 +329,7 @@ export function entityOf(seed: unknown, { kind, species, pins = {}, size }: Enti
       if (opts && !opts.includes(v)) throw new RangeError(`Entity choice ${ch.name} = ${JSON.stringify(v)} is not one of ${JSON.stringify(opts)}${ch.optionsOf ? ` (for ${ch.reads.map((r) => `${r} ${String(made[r])}`).join(", ")})` : ""}.`);
       made[ch.name] = v;
     } else {
-      made[ch.name] = ch.pick(choiceStream(seed, ch.name), c);
+      made[ch.name] = ch.pick(publishedStream(seed, ch.name), c);
     }
   }
   const features = (body: HumanoidBody | QuadrupedBody): Features => featuresOf(c, body);

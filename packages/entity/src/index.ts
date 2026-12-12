@@ -14,7 +14,9 @@ export type {
   AnyRig, Bone, Chain, ChainInput, HumanoidBody, HumanoidRig, IkGoal, Place, Plan, Pose, PosedBone, QuadrupedBody, QuadrupedRig, Rig, RootPose, Skeleton, TwoBone,
 } from "./rig.ts";
 
-export { ANTHRO_H, CHOICES, EARS, KINDS, LOOK, QUAD, SPECIES, choiceStream, entityOf, optionsOf, readsOf } from "./species.ts";
+export { ANTHRO_H, CHOICES, EARS, KINDS, LOOK, QUAD, SPECIES, entityOf, optionsOf, publishedStream, readsOf } from "./species.ts";
+export { PUBLISHED, choiceStream, withSeedScheme } from "./seed-scheme.ts";
+export type { ChoiceStreamOptions } from "./seed-scheme.ts";
 export type {
   Accessory, ChoiceDef, ChoiceName, ChoiceValues, Coat, Colours, DeclaredFront, EarShape, Ears, EntityOptions, EntityPins, EntitySpec, Features, Hair,
   HumanoidSpec, Kind, Look, Oklch, Outfit, OutfitColour, PackStyle, Pants, QuadLook, QuadrupedSpec, Shoes, Species, TailShape, Top,

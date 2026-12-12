@@ -20,10 +20,10 @@
 //   common after 55 (de Castro 1980 classification).
 // - creases: the horizontal neck lines ("necklace lines"), 0..1: age and soft tissue; present in some young adults.
 // - submental: fullness under the chin (submental fat), metres of extra depth, 0 .. 12 mm: rises with body fat and age.
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 import type { Frame } from "./recipe.ts";
 
-type Stream = ReturnType<typeof choiceStream>;
+type Stream = ReturnType<typeof publishedStream>;
 
 export type NeckField = "width" | "depth" | "laryngeal" | "scm" | "trapSlope" | "trapMass" | "platysma" | "creases" | "submental";
 export const NECK_FIELDS: readonly NeckField[] = ["width", "depth", "laryngeal", "scm", "trapSlope", "trapMass", "platysma", "creases", "submental"];
@@ -67,11 +67,11 @@ const clampN = (f: NeckField, v: number) => Math.min(NECK_RANGES[f].hi, Math.max
 /** A seed's neck: its body base (or the pinned one), each field drawn round the base's mean; age raises the platysma,
  *  creases and submental fullness; the laryngeal spread is the frame's. */
 export function neckOf(seed: unknown, opts: { frame: Frame; age?: number; base?: BodyBase }, pins: NeckPins = {}): CharacterNeck {
-  const base = pins.base ?? opts.base ?? choiceStream(seed, "neck.base").weighted(BASE_W);
+  const base = pins.base ?? opts.base ?? publishedStream(seed, "neck.base").weighted(BASE_W);
   const age = opts.age ?? 30, ageK = Math.min(1, Math.max(0, (age - 38) / 30));
   const M = BASE_MEANS[base], v: Partial<Record<NeckField, number>> = {};
   for (const f of NECK_FIELDS) {
-    const R = NECK_RANGES[f], z = zOf(choiceStream(seed, `neck.${f}`));
+    const R = NECK_RANGES[f], z = zOf(publishedStream(seed, `neck.${f}`));
     let m = M[f] ?? 0, sd = R.sd;
     if (f === "laryngeal") { m += opts.frame === "m" ? 0.004 : 0.0006; sd = opts.frame === "m" ? 0.0015 : 0.0006; }
     if (f === "platysma") m += 0.75 * ageK * ageK;

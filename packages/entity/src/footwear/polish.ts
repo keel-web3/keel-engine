@@ -5,7 +5,7 @@
 //   colour   the lacquer (linear RGB); french: the sheer base, tip the white tip; glitter: the base, flake the flakes
 //   finish   0 matte .. 1 high gloss (top coat)
 //   chip     0 fresh .. 1 worn: chips bitten out of the free edge, then scuffed patches over the plate
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 import type { RGB } from "./recipe.ts";
 
 export type PolishKind = "none" | "nude" | "red" | "dark" | "neon" | "chrome" | "glitter" | "french";
@@ -55,16 +55,16 @@ const FRENCH_BASE = ["#F1D3CC", "#EBCDC4", "#F3DCD6"];
 /** The polish from a seed and any explicit values (explicit wins). */
 export function polishOf(seed: unknown, c: PolishChoices = {}): Polish {
   const kind: PolishKind = c.kind && c.kind !== "seeded" ? c.kind
-    : choiceStream(seed, "footwear.polish.kind").weighted<PolishKind>([["none", 3], ["nude", 2], ["red", 3], ["dark", 2], ["neon", 1], ["chrome", 1], ["glitter", 1], ["french", 1.5]]);
+    : publishedStream(seed, "footwear.polish.kind").weighted<PolishKind>([["none", 3], ["nude", 2], ["red", 3], ["dark", 2], ["neon", 1], ["chrome", 1], ["glitter", 1], ["french", 1.5]]);
   const shades = POLISH_SHADES[kind];
-  const ci = typeof c.colour === "number" ? c.colour : Math.floor(choiceStream(seed, "footwear.polish.colour").f() * 997);
-  const finishS = choiceStream(seed, "footwear.polish.finish");
+  const ci = typeof c.colour === "number" ? c.colour : Math.floor(publishedStream(seed, "footwear.polish.colour").f() * 997);
+  const finishS = publishedStream(seed, "footwear.polish.finish");
   const finish = typeof c.finish === "number" ? c.finish
     : kind === "chrome" ? 0.95 : finishS.chance(0.2) ? finishS.between(0.05, 0.25) : finishS.between(0.82, 1);
-  const chipS = choiceStream(seed, "footwear.polish.chip");
+  const chipS = publishedStream(seed, "footwear.polish.chip");
   const u = chipS.f();
   const chip = kind === "none" ? 0 : typeof c.chip === "number" ? c.chip : u < 0.6 ? u / 0.6 * 0.08 : u < 0.9 ? 0.1 + (u - 0.6) / 0.3 * 0.3 : 0.4 + (u - 0.9) / 0.1 * 0.4;
-  const pattern = choiceStream(seed, "footwear.polish.pattern").f();
+  const pattern = publishedStream(seed, "footwear.polish.pattern").f();
   const shade = lin(shades[ci % shades.length]!);
   let colour = shade, accent = shade;
   if (kind === "french") { colour = lin(FRENCH_BASE[ci % FRENCH_BASE.length]!); accent = shade; }

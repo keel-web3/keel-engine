@@ -5,7 +5,7 @@
 // Stage keys hash only the fields each stage reads: a colour never rebuilds a nail or a frame.
 import { fnv1a32 } from "@keel-engine/core";
 import type { Stream, Weighted } from "@keel-engine/core";
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 import { DYE_COLOURS, NATURAL_SHADES, NEON_DYES, colourOfMelanin, type DyeColour, type HairDye, type HairPigment, type Melanin, type NaturalShade, type Placement, type RGB } from "./pigment.ts";
 import { CONTACT_COLOURS, EYE_COLOURS, type ContactLens, type EyeColour, type IrisPigments, type IrisSpec } from "./iris.ts";
 import { BARE, POLISH_COLOURS, polish, type PolishColour, type PolishKind, type PolishSpec } from "./polish.ts";
@@ -125,7 +125,7 @@ export const HIM_LOOK: CharacterLook = {
 
 const W = <T,>(e: readonly (readonly [T, number])[]): Weighted<T> => e;
 /** A stream per field: choiceStream(seed, "<section>.<field>"). */
-const S = (seed: unknown, field: string): Stream => choiceStream(seed, field);
+const S = (seed: unknown, field: string): Stream => publishedStream(seed, field);
 const famK = (fam: Family | undefined, k: Partial<Record<Family, number>>): number => (fam ? k[fam] ?? 1 : 1);
 /**
  * The collection's spread. For an integer seed (a token id) the headline fields (shade, grey, dye, placement, dye colour,

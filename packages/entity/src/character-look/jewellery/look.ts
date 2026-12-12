@@ -1,6 +1,6 @@
 // The jewellery section of a character's look: earrings and a watch today (bracelets, rings and face piercings join it),
 // seeded from the population priors, with Her's saved gold hoops.
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { fnv1a32 } from "@keel-engine/core";
 import { earFromPicks, earringKey, earringMaterialKey, type EarJewellery, type EarringSpec } from "./ear.ts";
 import { ringKey, ringMaterialKey, seedRings, type RingSpec } from "./ring.ts";
@@ -25,7 +25,7 @@ export const HER_JEWELLERY: JewelleryLook = { version: "keel.character.jewellery
 export const HIM_JEWELLERY: JewelleryLook = { version: "keel.character.jewellery@1", ears: { L: [], R: [] }, watch: null };
 
 export function seedJewellery(seed: unknown, ctx: { frame: Sex; age?: number; includeDraft?: boolean; includeRings?: boolean }): JewelleryLook {
-  const age = ctx.age ?? seedAge(choiceStream(seed, "jewellery.age"));
+  const age = ctx.age ?? seedAge(publishedStream(seed, "jewellery.age"));
   const style = seedStyle(seed, { frame: ctx.frame, age, includeDraft: ctx.includeDraft });
   return {
     version: "keel.character.jewellery@1",

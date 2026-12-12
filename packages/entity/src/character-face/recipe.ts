@@ -7,7 +7,7 @@
 // 16-bit stream draws (normal draws are Irwin-Hall sums, no transcendental functions), no time, no other RNG.
 import { fnv1a32 } from "@keel-engine/core";
 import type { Stream, Weighted } from "@keel-engine/core";
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 import { FACE_FIELDS, FIELD_RANGES, LINEAGES, PRIORS, type FaceField, type Lineage } from "./anthro.ts";
 import { skinAlbedo, type RGB, type SkinToneSpec, type Undertone, UNDERTONES, melaninOfMonk } from "./skin.ts";
 
@@ -70,7 +70,7 @@ export const albedoOf = (s: CharacterSkin): RGB => (s.tone.mode === "rgb" ? s.to
 
 // ---------------------------------------------------------------- seeded draws
 const W = <T,>(e: readonly (readonly [T, number])[]): Weighted<T> => e;
-const S = (seed: unknown, field: string): Stream => choiceStream(seed, field);
+const S = (seed: unknown, field: string): Stream => publishedStream(seed, field);
 /** A standard normal draw by Irwin-Hall (4 uniforms): pure arithmetic, bounded to +-3.46. */
 const zOf = (r: Stream): number => (r.f() + r.f() + r.f() + r.f() - 2) * 1.7320508075688772;
 const clampF = (f: FaceField, v: number) => Math.min(FIELD_RANGES[f].hi, Math.max(FIELD_RANGES[f].lo, v));

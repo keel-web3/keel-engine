@@ -12,7 +12,7 @@
 // (a link through a garment's face rather than in at its edge). Pure functions of the chain's curve and the layers'
 // fields; the caller (the figure's driver) passes its shells.
 import type { NecklaceSpec, NeckLandmarks, V3 } from "./necklace.ts";
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 
 export type NecklaceLayer = `over:${string}` | `under:${string}`;
 const LAYER = /^(over|under):([a-z][a-z0-9-]{0,31})$/;
@@ -111,7 +111,7 @@ export function seedNecklaceLayer(seed: unknown, spec: NecklaceSpec, garments: r
   const opts = necklaceLayerOptions(spec, garments, o).filter((x) => x.valid && x.weight > 0);
   if (!opts.length) return null;
   const tot = opts.reduce((s, x) => s + x.weight, 0);
-  let u = choiceStream(seed, "jewellery.necklace.layer").f() * tot;
+  let u = publishedStream(seed, "jewellery.necklace.layer").f() * tot;
   for (const x of opts) { u -= x.weight; if (u < 0) return x.layer; }
   return opts[opts.length - 1]!.layer;
 }

@@ -112,6 +112,25 @@ S.between(0.2, 0.8); S.int(1, 6); S.pick(["a", "b"]);
 const hatSeed = deriveSeed(seed, "hat");           // an independent asset seed
 ```
 
+## stable-seed.ts (`@keel-engine/core/stable-seed`)
+
+The stable seed scheme ("v2"), the default for new seeded code: every draw is
+keyed by a stream and a field path, and every pick is weighted rendezvous over
+option keys. Adding a field, adding an option or reordering a list never moves
+an existing seed. The same bytes on-chain: `contracts/src/StableSeed.sol`
+(fields, ints, chances, picks) and `contracts/src/StableSeedRerolls.sol`
+(per-token, range and per-field rerolls). `test/fixtures/stable-seed-vectors.json`
+is checked by `test/stable-seed.test.ts` and by `forge test` in `contracts/`.
+
+```ts
+import { seedStream, createRerollBook, tokenSeedStream } from "@keel-engine/core/stable-seed";
+seedStream(seed, "my-game.hero").at("hair").weighted([["short", 4], ["long", 2]]);
+```
+
+The algorithm, the rules and the gas figures are in the entity README, under
+"Stable seeds: adding attributes without changing existing characters".
+`keccak.ts` is Ethereum's keccak256 in 32-bit halves, with no BigInt.
+
 ## frame.ts
 
 `FRONT` `[0,0,1]`, `RIGHT` `[1,0,0]`, `UP` `[0,1,0]`; `frontOf(yaw) = [sin, 0, cos]`,

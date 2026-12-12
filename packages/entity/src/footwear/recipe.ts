@@ -2,7 +2,7 @@
 // choice stream, choiceStream(seed, "footwear.<field>"). The recipe splits in two on purpose:
 //   - the GEOMETRY fields (program, toe, heel, sole, shaft, spring) decide the last and the mesh: they are the cache key;
 //   - the LOOK fields (palette, leather) are material uniforms only: a colour change never rebuilds a shoe.
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 
 export type ProgramId =
   // closed: the last's shell upper on a sole
@@ -260,23 +260,23 @@ const weighted = <T>(u: number, l: readonly (readonly [T, number])[]): T => {
 /** The footwear section from a seed and any explicit values (explicit wins; "seeded" or absent draws). */
 export function footwearOf(seed: unknown, c: FootwearChoices = {}): FootwearRecipe {
   const fam = c.family ?? "STREET";
-  const program = c.program && c.program !== "seeded" ? c.program : weighted(choiceStream(seed, "footwear.program").f(), FAMILY_PROGRAMS[fam]);
+  const program = c.program && c.program !== "seeded" ? c.program : weighted(publishedStream(seed, "footwear.program").f(), FAMILY_PROGRAMS[fam]);
   const base = PROGRAMS[program];
   const TOES: Partial<Record<ProgramId, readonly (readonly [ToeShape, number])[]>> = {
     chelsea: [["almond", 3], ["round", 2], ["square", 1]], blockboot: [["almond", 3], ["square", 2], ["round", 1]], loafer: [["round", 3], ["almond", 2]],
     driver: [["round", 3], ["almond", 1]], mule: [["almond", 3], ["square", 2], ["round", 1]], strappy: [["square", 2], ["almond", 2], ["round", 1]],
     platform: [["square", 2], ["round", 2]],
   };
-  const toe = c.toe && c.toe !== "seeded" ? c.toe : TOES[program] ? weighted<ToeShape>(choiceStream(seed, "footwear.toe").f(), TOES[program]!) : base.toe;
+  const toe = c.toe && c.toe !== "seeded" ? c.toe : TOES[program] ? weighted<ToeShape>(publishedStream(seed, "footwear.toe").f(), TOES[program]!) : base.toe;
   const range: Record<ProgramId, [number, number]> = {
     sneaker: [0.024, 0.029], hightop: [0.025, 0.03], runner: [0.03, 0.038], slipon: [0.02, 0.024], chelsea: [0.024, 0.040], combat: [0.032, 0.042],
     blockboot: [0.045, 0.065], loafer: [0.02, 0.028], driver: [0.011, 0.015], mule: [0.04, 0.06], slide: [0.02, 0.028], flipflop: [0.013, 0.019],
     strappy: [0.05, 0.075], gladiator: [0.012, 0.018], platform: [0.075, 0.095],
   };
-  const heel = typeof c.heel === "number" ? c.heel : range[program][0] + (range[program][1] - range[program][0]) * choiceStream(seed, "footwear.heel").f();
+  const heel = typeof c.heel === "number" ? c.heel : range[program][0] + (range[program][1] - range[program][0]) * publishedStream(seed, "footwear.heel").f();
   const pals = PALETTES[program];
-  const ci = typeof c.colourway === "number" ? c.colourway % pals.length : Math.floor(choiceStream(seed, "footwear.colourway").f() * pals.length) % pals.length;
-  const material = c.material && c.material !== "seeded" ? c.material : weighted(choiceStream(seed, "footwear.material").f(), MATERIALS[program]);
+  const ci = typeof c.colourway === "number" ? c.colourway % pals.length : Math.floor(publishedStream(seed, "footwear.colourway").f() * pals.length) % pals.length;
+  const material = c.material && c.material !== "seeded" ? c.material : weighted(publishedStream(seed, "footwear.material").f(), MATERIALS[program]);
   return { geometry: { ...base, toe, heel: Math.round(heel * 10000) / 10000 }, look: lookOf(program, ci, material) };
 }
 

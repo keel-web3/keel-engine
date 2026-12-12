@@ -8,7 +8,7 @@
 // lookOf: pinning one field never shifts another. A portrait commission passes explicit values (`pins`), which win
 // over the draw. A body that fails the anatomy checks re-rolls on a derived stream ("body.<field>#<attempt>") at
 // mint time; review sheets report the failure instead (opts.reroll = false).
-import { choiceStream } from "./species.ts";
+import { publishedStream } from "./species.ts";
 import { shapeBody, standingChecks } from "./parametric-body.ts";
 import type { BaseBody, BodyParams, FaceParams, Finding, PersonParams, SharedBasis } from "./parametric-body.ts";
 
@@ -60,7 +60,7 @@ export function bodyOf(seed: unknown, basis: SharedBasis, opts: BodyOfOptions = 
   const max = opts.reroll === false ? 1 : opts.maxAttempts ?? 8;
   let last: BodyDraw | null = null;
   for (let attempt = 0; attempt < max; attempt++) {
-    const s = (field: string) => choiceStream(seed, attempt ? `${field}#${attempt}` : field);
+    const s = (field: string) => publishedStream(seed, attempt ? `${field}#${attempt}` : field);
     const pins = opts.pins ?? {};
     // sex, then the base blend within it (a primary archetype, a secondary, a little of a third)
     const sex = pins.sex ?? (s("body.sex").chance(0.5) ? "female" : "male");

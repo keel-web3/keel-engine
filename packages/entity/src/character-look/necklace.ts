@@ -11,7 +11,7 @@
 // picked from the screen tier by name (the caller reads SCREEN_TIERS); a contact strip lies under it where it rests.
 import { fnv1a32 } from "@keel-engine/core";
 import type { Stream } from "@keel-engine/core";
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 import type { RGB } from "./pigment.ts";
 
 export type V3 = readonly [number, number, number];
@@ -98,7 +98,7 @@ export const HER_NECKLACE: NecklaceSpec = {
 
 // ---------------------------------------------------------------- seeded draws
 
-const S = (seed: unknown, field: string): Stream => choiceStream(seed, field);
+const S = (seed: unknown, field: string): Stream => publishedStream(seed, field);
 const LENGTH_W: Readonly<Record<"f" | "m", readonly (readonly [NecklaceLength, number])[]>> = {
   f: [["collar", 0.04], ["choker", 0.16], ["princess", 0.46], ["matinee", 0.24], ["opera", 0.1]],
   m: [["choker", 0.06], ["princess", 0.3], ["matinee", 0.46], ["opera", 0.18]],

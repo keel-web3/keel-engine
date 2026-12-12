@@ -11,7 +11,7 @@
 // Units: metres (head space: x the character's left, y up, z forward; the scalp's centre about (0, 0.03, -0.01)).
 import { fnv1a32 } from "@keel-engine/core";
 import type { Stream, Weighted } from "@keel-engine/core";
-import { choiceStream } from "../species.ts";
+import { publishedStream } from "../species.ts";
 import type { WrapFitRecipe } from "../wrap-fit.ts";
 
 export const CUTS = ["long", "mid", "lob", "bob", "shag", "pixie", "crop", "quiff", "slick-back", "undercut", "buzz", "fade", "afro", "bald"] as const;
@@ -185,7 +185,7 @@ function cutLengths(cut: Cut, r: Stream, tex: Texture): HairStyle["length"] {
 }
 
 function seedStyle(seed: unknown, frame: Frame, pins: Partial<HairStyle>): HairStyle {
-  const s = (f: string) => choiceStream(seed, "hair.style." + f);
+  const s = (f: string) => publishedStream(seed, "hair.style." + f);
   const cut = pins.cut ?? s("cut").weighted(CUT_W[frame]);
   const braidCut = cut === "cornrows" || cut === "box-braids";
   const hawk = cut === "mohawk" || cut === "fauxhawk";
@@ -245,7 +245,7 @@ const BEARD_LEN: Record<BeardKind, { chin: readonly [number, number]; cheek: rea
 };
 
 function seedBeard(seed: unknown, frame: Frame, pins: Partial<BeardStyle>): BeardStyle {
-  const s = (f: string) => choiceStream(seed, "hair.beard." + f);
+  const s = (f: string) => publishedStream(seed, "hair.beard." + f);
   const kind = pins.kind ?? s("kind").weighted(BEARD_W[frame]);
   if (kind === "none") return { ...NO_BEARD, ...pins, kind };
   const L = BEARD_LEN[kind], l = s("length"), k = l.f();

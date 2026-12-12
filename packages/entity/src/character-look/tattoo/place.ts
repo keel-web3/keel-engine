@@ -4,7 +4,7 @@
 // or one field never moves another.
 import { fnv1a32 } from "@keel-engine/core";
 import type { Stream } from "@keel-engine/core";
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { MOTIFS, STYLES, STYLE_BANDS, isWrap, type TattooStyle } from "./design.ts";
 import { PALETTE_NAMES, type PaletteName } from "./ink.ts";
 import { MULTI, REGION_WEIGHTS, STYLE_BY_AGE, STYLE_FRAME, STYLE_REGION, TAIL, ageBandOf, prevalence } from "./priors.ts";
@@ -51,7 +51,7 @@ export interface TattooContext {
 
 // ---------------------------------------------------------------- determinism helpers
 
-const S = (seed: unknown, f: string): Stream => choiceStream(seed, `look.tattoos.${f}`);
+const S = (seed: unknown, f: string): Stream => publishedStream(seed, `look.tattoos.${f}`);
 /** The collection's spread on the "has ink" draw: consecutive token ids sweep the prevalence evenly (the look engine's way). */
 function spreadU(seed: unknown, field: string, r: Stream): number {
   if (typeof seed !== "number" || !Number.isSafeInteger(seed)) return r.f();

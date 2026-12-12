@@ -1,0 +1,47 @@
+{
+ "schema": "keel.seed-legacy@1",
+ "commit": "5fe12403",
+ "runtime": "node22",
+ "cases": {
+  "choiceStream": "3e232bcffa4abdecde44bfaa",
+  "core.stream": "e1969d7118cb4e1a22088848",
+  "entityOf.humanoid": "23073a4efa4e5d91518733be",
+  "entityOf.anthro": "301ddfcc78c4d2bfcda840f4",
+  "entityOf.animal": "df9b2ac15f60bdc93a8065fe",
+  "entityOf.free": "0e7d1d9d53fb19c518f91a8d",
+  "idlePersonality": "b23678ff992623d07c343be9",
+  "faceOf.f": "97dfb7d744ee085798f13d32",
+  "skinOf.f": "a7b713c200445c9a172e5b9d",
+  "neckOf.f": "dbf6d9400f9575fae82f021a",
+  "mouthOf.f": "ff72287ab5f5c1c62cec8c54",
+  "hairOf.f": "470e92ad860a1f0a7321b30e",
+  "lookOf.f": "726267c3481a7db1edb3c144",
+  "seedJewellery.f": "dc83c10a1a4bcc90bae9d4b7",
+  "seedNecklace.f": "063a59746afff5c8b9259d0f",
+  "seedTattoos.f": "ed58e536a5bed464b4a049e6",
+  "faceOf.m": "52792be760b70488be399087",
+  "skinOf.m": "1ea1e6770bba3d00fd40a7fa",
+  "neckOf.m": "4828685058cd23874ed402eb",
+  "mouthOf.m": "7f56504cbf29b2dfaba6feb2",
+  "hairOf.m": "9670bdcadcac5314eaa69b78",
+  "lookOf.m": "a245818fc29e99c112cb72bc",
+  "seedJewellery.m": "9e2c3a7bed6fb8ae4c1e6c57",
+  "seedNecklace.m": "c1099a9ac565d21b4c3143a1",
+  "seedTattoos.m": "833fbaa3a4963f71d97c8262",
+  "footwearOf": "7e80158f13623d041f1b746b",
+  "polishOf": "c9ec28f13add5f93711e2d6b",
+  "barefootOf": "2c8cfccf8b259bd17ff22d05",
+  "catalogue.f": "6d70caf8d94024dcd15cd28d",
+  "catalogue.m": "ee7f25a61e711ee49a3ea194"
+ },
+ "runtimeVariants": {
+  "node26": {
+   "footwearOf": "5a73185290fab154fd0cabe4",
+   "polishOf": "617de06ab858a44c4fe1cbf2"
+  },
+  "node24": {
+   "footwearOf": "5a73185290fab154fd0cabe4",
+   "polishOf": "617de06ab858a44c4fe1cbf2"
+  }
+ }
+}

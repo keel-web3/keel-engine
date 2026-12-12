@@ -16,7 +16,7 @@
 // choiceStream(seed, "body.proportion.<segment>")); seeded and driven values are clamped to +-clampZ SD given size,
 // unless a driver carries { outlier: true, reason }. Pure: + - * / and sqrt only, in a fixed order, so the record's
 // hash is byte-identical on every engine.
-import { choiceStream } from "./species.ts";
+import { publishedStream } from "./species.ts";
 
 export interface SegmentBand {
   readonly id: string;
@@ -236,7 +236,7 @@ function cholesky(c: number[][]): number[][] {
   return L;
 }
 /** Irwin-Hall normal (4 uniforms, bounded +-3.46) on the segment's own stream */
-const normal = (seed: string, id: string): number => { const r = choiceStream(seed, "body.proportion." + id); return (r.f() + r.f() + r.f() + r.f() - 2) * 1.7320508075688772; };
+const normal = (seed: string, id: string): number => { const r = publishedStream(seed, "body.proportion." + id); return (r.f() + r.f() + r.f() + r.f() - 2) * 1.7320508075688772; };
 const round = (x: number, q: number): number => Math.round(x * q) / q;
 const clampZ = (z: number, c: number): number => (z > c ? c : z < -c ? -c : z);
 

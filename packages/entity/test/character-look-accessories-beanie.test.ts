@@ -59,12 +59,12 @@ test("seeds: deterministic, sized to the head, kinds vary with presentation but 
 });
 
 test("an empty pool rolls no beanie, and does not move any other labelled draw", async () => {
-  const { choiceStream } = await import("../src/species.ts");
+  const { choiceStream } = await import("../src/seed-scheme.ts");
   for (let i = 0; i < 400; i++) {
-    const other = choiceStream(i, "accessories.glasses").f();
+    const other = choiceStream(i, "accessories.glasses", { scheme: "v1" }).f();
     assert.equal(seedBeanie(i, { frame: "f", headCirc: 0.55, pool: [] }), null);
     assert.equal(seedBeanie(i, { frame: "m", headCirc: 0.575, pool: [] }), null);
-    assert.equal(choiceStream(i, "accessories.glasses").f(), other);
+    assert.equal(choiceStream(i, "accessories.glasses", { scheme: "v1" }).f(), other);
   }
   assert.equal(BEANIE_SHIPPED.length, 0, "no kind has passed the critic round yet");
   // a pool that names a kind rolls only that kind (with the wear odds raised so some seeds draw one)

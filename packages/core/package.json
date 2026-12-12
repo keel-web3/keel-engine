@@ -21,7 +21,9 @@
     "./random": "./src/random.ts",
     "./color": "./src/color.ts",
     "./role": "./src/role.ts",
-    "./storage": "./src/storage.ts"
+    "./storage": "./src/storage.ts",
+    "./stable-seed": "./src/stable-seed.ts",
+    "./keccak": "./src/keccak.ts"
   },
   "dependencies": {
     "@keel-engine/runtime": "workspace:*"

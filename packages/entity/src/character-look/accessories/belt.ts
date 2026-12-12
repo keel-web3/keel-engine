@@ -2,7 +2,7 @@
 // through the keeper. Sizes are the retail ones (width 1.25 in dress, 1.5 in jeans, 1.5-1.75 casual; label = waist + 2 in;
 // five holes at 1 in; a tail of 100-150 mm past the buckle). The strap's length comes from the loop's own perimeter on the
 // shell, so the hole that reaches is chosen, not authored. Layer 1.5: over the waistband, under an outer that covers it.
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { JEWELLERY_METALS, type JewelleryMetal } from "../jewellery/materials.ts";
 import { pickW } from "../jewellery/priors.ts";
 import {
@@ -48,7 +48,7 @@ export interface BeltSpec {
   readonly sizeIn?: number;
 }
 
-const S = (seed: unknown, f: string) => choiceStream(seed, f);
+const S = (seed: unknown, f: string) => publishedStream(seed, f);
 const WEIGHTS: Readonly<Record<Sex, readonly (readonly [BeltKind, number])[]>> = {
   m: [["casual", 0.42], ["dress", 0.26], ["web", 0.12], ["western", 0.06], ["wide", 0.01], ["thin", 0.02]],
   f: [["casual", 0.3], ["thin", 0.24], ["dress", 0.12], ["wide", 0.14], ["western", 0.08], ["web", 0.05]],

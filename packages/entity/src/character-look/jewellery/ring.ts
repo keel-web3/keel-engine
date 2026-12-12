@@ -4,7 +4,7 @@
 // an ease, so its fit cannot fail, and it sits between the knuckles on a bone's segment. Each ring rides its phalanx's frame.
 // Segment space: origin at the phalanx's proximal joint, +x along the bone toward the fingertip, +y the back of the finger
 // (dorsal), +z across. A ring's axis is +x.
-import { choiceStream } from "../../species.ts";
+import { publishedStream } from "../../species.ts";
 import { fnv1a32 } from "@keel-engine/core";
 import { add, append, empty, extrude, frameOf, lathe, len, nrm, part, placeMesh, placePart, scl, slab, sub, toWorld, tube, type Frame, type MeshArrays, type Part, type V3 } from "./geom.ts";
 import { JEWELLERY_METALS, STONES, type JewelleryMetal, type StoneName } from "./materials.ts";
@@ -63,7 +63,7 @@ export const stationOf = (finger: FingerName, station: RingStation): { seg: 0 | 
 const TAPER = { base: 1.0, midi: 0.92, thumb: 0.96 } as const;
 export const radiusAt = (f: FingerData, finger: FingerName, station: RingStation): number => f.r * (finger === "thumb" ? TAPER.thumb : station === "midi" ? TAPER.midi : TAPER.base);
 
-const S = (seed: unknown, f: string) => choiceStream(seed, f);
+const S = (seed: unknown, f: string) => publishedStream(seed, f);
 
 const FINGER_W: Record<Sex, readonly (readonly [FingerName, number])[]> = {
   f: [["index", 0.24], ["middle", 0.2], ["ring", 0.3], ["little", 0.12], ["thumb", 0.06]],
