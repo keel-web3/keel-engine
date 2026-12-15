@@ -14,3 +14,16 @@ export function bindMaterialChart(xyz:ArrayLike<number>, normals?:ArrayLike<numb
   }
   return chart;
 }
+
+/**
+ * Remaining radial ease (metres) on a fitted panel ray. A moving support
+ * consumes slack before it stretches the panel. The rational response keeps
+ * the outer radius monotone at a fold, with unit slope once taut. Apply this
+ * only to authored fullness, never to body clearance or seam allowance.
+ * The caller supplies excess over the resting support, after pose weighting.
+ */
+export function remainingPanelEase(ease:number, extension:number, compliance:number){
+  if(ease<=0 || extension<=0)return ease;
+  const give=Math.max(0,Math.min(1,compliance));
+  return ease*(1-(1-give)*extension/(ease+extension));
+}

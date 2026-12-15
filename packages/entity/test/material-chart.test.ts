@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {bindMaterialChart} from "../src/garment/material-chart.ts";
+import {bindMaterialChart,remainingPanelEase} from "../src/garment/material-chart.ts";
 
 test("material points stay fixed through panel stretch, translation and flipping",()=>{
  const p=new Float32Array([0,0,0,1,0,0,0,1,0]);
@@ -13,4 +13,23 @@ test("material points stay fixed through panel stretch, translation and flipping
    assert.equal(chart[3],1);
  }
  assert.throws(()=>bindMaterialChart(p,n.subarray(3)),RangeError);
+});
+
+test("moving contacts take up ease continuously without folding inward",()=>{
+  for(const slack of [.001,.018,.105,.21]){
+    for(const compliance of [0,.1,.45,.9,1]){
+      let prior=slack;
+      for(let mm=0;mm<=550;mm++){
+        const d=mm*.001;
+        const ease=remainingPanelEase(slack,d,compliance);
+        assert.ok(ease>=0 && ease<=slack);
+        assert.ok(d+ease>=prior && d+ease-prior<=.001000001);
+        prior=d+ease;
+      }
+    }
+  }
+  assert.equal(remainingPanelEase(.12,-.1,.3),.12);
+  assert.equal(remainingPanelEase(-.01,.2,0),-.01);
+  assert.equal(remainingPanelEase(0,.2,.4),0);
+  assert.ok(remainingPanelEase(.12,.25,.1)<remainingPanelEase(.12,.25,.6));
 });
