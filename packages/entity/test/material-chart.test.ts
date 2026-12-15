@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {bindMaterialChart,remainingPanelEase} from "../src/garment/material-chart.ts";
+import {bindMaterialChart,remainingPanelEase,panelTension} from "../src/garment/material-chart.ts";
 
 test("material points stay fixed through panel stretch, translation and flipping",()=>{
  const p=new Float32Array([0,0,0,1,0,0,0,1,0]);
@@ -32,4 +32,19 @@ test("moving contacts take up ease continuously without folding inward",()=>{
   assert.equal(remainingPanelEase(-.01,.2,0),-.01);
   assert.equal(remainingPanelEase(0,.2,.4),0);
   assert.ok(remainingPanelEase(.12,.25,.1)<remainingPanelEase(.12,.25,.6));
+});
+
+test("loaded strips share extension on the contour without moving either seam",()=>{
+  const balance=panelTension(4);
+  for(const w of [0,.25,.75,1]){
+    const strip=new Float32Array([7,7,7,0,0,0,0,.1,0,0,1,0,.1,1,0,1,1,0,8,8,8]);
+    balance(strip,3,w);
+    assert.deepEqual(Array.from(strip.slice(0,6)),[7,7,7,0,0,0]);
+    assert.deepEqual(Array.from(strip.slice(-6)),[1,1,0,8,8,8]);
+    assert.ok(Math.abs(strip[7]!-(.1+.4*w))<1e-6);
+    assert.ok(Math.abs(strip[12]!-(.1+.4*w))<1e-6);
+    assert.equal(strip[6],0);assert.equal(strip[13],1);
+  }
+  const flat=new Float32Array(15);
+  balance(flat,0,1);assert.ok(flat.every(v=>v===0));
 });

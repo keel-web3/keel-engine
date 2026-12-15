@@ -27,3 +27,35 @@ export function remainingPanelEase(ease:number, extension:number, compliance:num
   const give=Math.max(0,Math.min(1,compliance));
   return ease*(1-(1-give)*extension/(ease+extension));
 }
+
+/** Spread load over a packed strip, keeping both end seams fixed. Interpolate
+ * along the contact contour rather than cutting across the knee. Reuse the
+ * workspace across rows and poses. Coordinates are packed xyz, offset in floats. */
+export function panelTension(segments:number){
+  if(!Number.isInteger(segments)||segments<2)throw new RangeError("Invalid strip length");
+  const arc=new Float64Array(segments+1),source=new Float32Array(3*arc.length);
+  return (xyz:Float32Array,offset:number,strength:number)=>{
+    if(!(strength>0))return;
+    const weight=Math.min(1,strength);
+    let length=0;
+    for(let k=0;k<source.length;k++)source[k]=xyz[offset+k]!;
+    for(let i=1;i<=segments;i++){
+      const k=i*3;
+      const x=source[k]!-source[k-3]!,y=source[k+1]!-source[k-2]!,z=source[k+2]!-source[k-1]!;
+      length+=Math.sqrt(x*x+y*y+z*z);
+      arc[i]=length;
+    }
+    if(length<1e-8)return;
+    const step=length/segments;
+    let j=0;
+    for(let i=1;i<segments;i++){
+      const target=arc[i]!*(1-weight)+i*step*weight;
+      while(j<segments-1&&arc[j+1]!<=target)j++;
+      const t=(target-arc[j]!)/Math.max(1e-12,arc[j+1]!-arc[j]!);
+      for(let d=0;d<3;d++){
+        const b=j*3+d;
+        xyz[offset+i*3+d]=source[b]!+(source[b+3]!-source[b]!)*t;
+      }
+    }
+  };
+}
