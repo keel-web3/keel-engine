@@ -1,4 +1,5 @@
 import { cross, dot, len, sub, type Vec3Like } from "@keel-engine/core";
+import { datan2, dhypot } from "@keel-engine/core/dmath";
 
 type Span = readonly [number, number];
 
@@ -8,7 +9,7 @@ function spanLength(xyz: ArrayLike<number>, [a, b]: Span): number {
       throw new RangeError("A review landmark is outside the vertex buffer");
     }
   }
-  return Math.hypot(xyz[3*a]! - xyz[3*b]!, xyz[3*a+1]! - xyz[3*b+1]!, xyz[3*a+2]! - xyz[3*b+2]!);
+  return dhypot(xyz[3*a]! - xyz[3*b]!, xyz[3*a+1]! - xyz[3*b+1]!, xyz[3*a+2]! - xyz[3*b+2]!);
 }
 
 /** Compare the same pairs of visible mesh vertices in the reference and posed XYZ buffers.
@@ -42,5 +43,5 @@ export function jointFlexionDegrees(proximal: Vec3Like, joint: Vec3Like, distal:
   if (!Number.isFinite(sine) || !Number.isFinite(cosine) || (sine === 0 && cosine === 0)) {
     throw new RangeError("Flexion requires two finite nonzero-length segments");
   }
-  return Math.atan2(sine, cosine) * 180 / Math.PI;
+  return datan2(sine, cosine) * 180 / Math.PI;
 }
